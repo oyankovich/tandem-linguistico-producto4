@@ -1,0 +1,22 @@
+{
+    "name": "tandem-linguistico-producto4",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "start": "node src/index.js",
+        "dev": "nodemon src/index.js"
+    },
+    "dependencies": {
+        "bcrypt": "^6.0.0",
+        "dotenv": "^16.4.0",
+        "express": "^5.0.0",
+        "graphql": "^16.8.0",
+        "graphql-http": "^1.22.0",
+        "jsonwebtoken": "^9.0.0",
+        "mongoose": "^8.0.0",
+        "socket.io": "^4.8.0"
+    },
+    "devDependencies": {
+        "nodemon": "^3.1.0"
+    }
+}
