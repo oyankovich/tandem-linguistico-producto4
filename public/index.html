@@ -1,0 +1,107 @@
+<!-- 
+  USO DE IA GENERATIVA
+  IA utilizada: Gemini
+  Prompt 1: "Estructurame el documento HTML5 con los metadatos esenciales, enlace a Bootstrap 5 y hoja de estilos personalizada."
+  Prompt 2: "Diséñame la barra de navegación responsive expandida con container-fluid, logotipo y enlaces de rutas."
+  Prompt 3: "Constrúyeme la sección principal del dashboard con cabecera centrada, títulos tipográficos y botones de filtrado."
+  Prompt 4: "Defíneme la rejilla flexible con el contenedor de tarjetas y la vinculación del script modular de JavaScript."
+-->
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - UOCTandem</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <link href="css/estilos.css" rel="stylesheet">
+    <!-- Estilos propios del Drag & Drop del dashboard (Persona 5) -->
+    <link href="css/dashboard.css" rel="stylesheet">
+</head>
+
+<body class="animacion-aparicion">
+
+
+    <nav class="navbar navbar-expand-lg mb-5">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand d-flex align-items-center" href="index.html">
+                <span class="logo-box">uoc</span>
+                <span class="fw-bold fs-5 text-dark">UOCTandem</span>
+            </a>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-toggle="collapse"
+                data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-4 me-auto">
+
+                    <li class="nav-item"><a class="nav-link active" href="index.html">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="login.html">Login</a></li>
+                    <li class="nav-item"><a class="nav-link" href="intercambios.html">Intercambios</a></li>
+                    <li class="nav-item"><a class="nav-link" href="usuarios.html">Usuarios</a></li>
+                </ul>
+
+                <span class="navbar-text fw-semibold" id="usuarioNav">
+                    no login
+                </span>
+            </div>
+        </div>
+    </nav>
+
+
+    <main class="container">
+
+
+        <div class="text-center mb-5">
+            <p class="text-primary fw-bold mb-2 small text-uppercase tracking-wide">Tándem Lingüístico
+            </p>
+            <h1 class="fw-bold display-5 mb-3">Dashboard de Intercambios de Idiomas</h1>
+            <p class="text-muted">Conecta con otras personas, comparte el idioma que dominas y practica el que quieres
+                aprender.</p>
+
+            <div class="btn-group mt-3" role="group" aria-label="Filtrar intercambios">
+                <button type="button" class="btn btn-primary px-4" id="btnOtras">Otras</button>
+                <button type="button" class="btn btn-outline-secondary bg-white text-dark px-4"
+                    id="btnPropias">Propias</button>
+            </div>
+        </div>
+
+        <!-- Avisos flotantes en la esquina (los rellena int_1_dashboard.js). Flotan para no mover las tarjetas mientras se arrastran -->
+        <div id="mensajeDashboard" class="aviso-flotante" role="status" aria-live="polite"></div>
+
+        <div class="row g-4 pb-5">
+
+            <!-- ===== 01 · TARJETAS DISPONIBLES (zona de arrastre y también de soltado para deseleccionar) ===== -->
+            <section class="col-lg-8">
+                <h2 class="h5 fw-bold mb-1">Intercambios disponibles</h2>
+                <p class="small text-muted mb-3">Arrastra una tarjeta a "Mi selección" para guardarla.</p>
+                <div class="row g-3 zona-soltar" id="contenedorTarjetas" data-zona="disponibles"></div>
+            </section>
+
+            <!-- ===== 02 · ZONA DE SELECCIÓN (Persona 5) ===== -->
+            <section class="col-lg-4">
+                <div class="seleccion-panel">
+                    <h2 class="h5 fw-bold mb-1">Mi selección <span class="badge text-bg-dark ms-1"
+                            id="contadorSeleccion">0</span></h2>
+                    <p class="small text-muted mb-3">Se guarda en el navegador (IndexedDB). Arrastra una tarjeta fuera
+                        para quitarla.</p>
+                    <div class="zona-soltar zona-seleccion" id="contenedorSeleccion" data-zona="seleccion"></div>
+                </div>
+            </section>
+
+        </div>
+
+    </main>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="js/int_1_dashboard.js"></script>
+</body>
+
+</html>
