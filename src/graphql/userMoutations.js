@@ -30,7 +30,7 @@ const texto = { type: new GraphQLNonNull(GraphQLString) };
 // Para que Me@gmail.com y me@gmail.com no cuenten como emails diferentes//
 const normalizarEmail = email => email.trim().toLowerCase();
 
-export const usuarioMutations = {
+export const usuerMutations = {
     registrarUsuario: {
         type: new GraphQLNonNull(AuthPayloadType),
         args: { nombre: texto, email: texto, password: texto },
