@@ -25,6 +25,7 @@ import {
 
 import mongoose from 'mongoose';
 import Intercambio from '../models/intercambio.js';
+import Seleccionado from '../models/seleccionado.js';
 import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
 
 /** Límite máximo de resultados por consulta. */
@@ -381,6 +382,8 @@ export const intercambiosMutation = {
             requiereDuenoOAdmin(context, intercambio.creadoPor);
 
             await intercambio.deleteOne();
+            // También se quita de las selecciones de los usuarios
+            await Seleccionado.deleteMany({ intercambio: intercambio._id });
             return 'Intercambio eliminado correctamente';
         }
     }

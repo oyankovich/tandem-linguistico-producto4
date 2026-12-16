@@ -2,6 +2,7 @@ import { GraphQLSchema, GraphQLObjectType, GraphQLString } from 'graphql';
 import { userMutations } from './userMutations.js';
 import { intercambiosQuery, intercambiosMutation } from './intercambios.js';
 import { usuariosQuery, usuariosMutation } from './usuarios.js';
+import { seleccionesQuery, seleccionesMutation } from './selecciones.js';
 
 const Query = new GraphQLObjectType({
     name: 'Query',
@@ -12,7 +13,8 @@ const Query = new GraphQLObjectType({
             resolve: () => 'prueba de ping exitosa'
         },
         ...intercambiosQuery,
-        ...usuariosQuery
+        ...usuariosQuery,
+        ...seleccionesQuery
     }
 });
 
@@ -21,7 +23,8 @@ const Mutation = new GraphQLObjectType({
     fields: {
         ...userMutations,
         ...intercambiosMutation,
-        ...usuariosMutation
+        ...usuariosMutation,
+        ...seleccionesMutation
     }
 });
 
