@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { GraphQLID, GraphQLNonNull, GraphQLObjectType, GraphQLString } from 'graphql';
 import Usuario from '../models/usuario.js';
 import { generarToken } from './auth.js';
@@ -30,7 +30,7 @@ const texto = { type: new GraphQLNonNull(GraphQLString) };
 // Para que Me@gmail.com y me@gmail.com no cuenten como emails diferentes//
 const normalizarEmail = email => email.trim().toLowerCase();
 
-export const usuerMutations = {
+export const userMutations = {
     registrarUsuario: {
         type: new GraphQLNonNull(AuthPayloadType),
         args: { nombre: texto, email: texto, password: texto },

@@ -1,24 +1,36 @@
 import { graphqlRequest } from './graphql.js';
-import { obtenerUsuarioActivo } from './almacenaje.js';
+import { guardarSesion, obtenerUsuarioActivo } from './almacenaje.js';
 
-// Pendiente de ajustar a los nombres definitivos del schema GraphQL.
-const OPERACIONES = {
-    listar: null,
-    registrar: null,
-    eliminar: null
-};
+const REGISTRAR_USUARIO = `
+    mutation RegistrarUsuario(
+        $nombre: String!,
+        $email: String!,
+        $password: String!
+    ) {
+        registrarUsuario(
+            nombre: $nombre,
+            email: $email,
+            password: $password
+        ) {
+            token
+            usuario {
+                id
+                nombre
+                email
+                rol
+            }
+        }
+    }
+`;
 
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
     const formulario = document.getElementById('formUsuario');
     const tabla = document.getElementById('tablaUsuarios');
     const mensaje = document.getElementById('mensaje');
     const contador = document.getElementById('contadorUsuarios');
     const usuarioNav = document.getElementById('usuarioNav');
 
-    let usuarios = [];
-
-    // Mostrar usuario autenticado.
-    const usuarioActivo = await obtenerUsuarioActivo();
+    const usuarioActivo = obtenerUsuarioActivo();
 
     if (usuarioNav) {
         usuarioNav.textContent = usuarioActivo
@@ -28,179 +40,65 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function mostrarMensaje(texto, tipo) {
         if (!mensaje) return;
-
         mensaje.textContent = texto;
         mensaje.className = `alert alert-${tipo} mt-3`;
     }
 
-    // Consultar usuarios mediante GraphQL.
-    async function cargarUsuarios() {
-        if (!OPERACIONES.listar) {
-            pintarTabla();
-            mostrarMensaje(
-                'La interfaz está preparada. Falta conectar la consulta de usuarios de GraphQL.',
-                'warning'
-            );
+    if (tabla) {
+        tabla.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center text-muted py-4">
+                    El listado de usuarios está pendiente de implementación en el backend.
+                </td>
+            </tr>
+        `;
+    }
+
+    if (contador) contador.textContent = 'Listado pendiente de implementación';
+
+    if (!formulario) return;
+
+    formulario.addEventListener('submit', async evento => {
+        evento.preventDefault();
+
+        const nombre = document.getElementById('nombre').value.trim();
+        const email = document.getElementById('email').value.trim().toLowerCase();
+        const password = document.getElementById('password').value;
+
+        if (!nombre || !email || !password) {
+            mostrarMensaje('Completa el nombre, email y contraseña.', 'warning');
             return;
         }
 
-        try {
-            const resultado = await graphqlRequest(OPERACIONES.listar);
+        if (password.length < 8) {
+            mostrarMensaje('La contraseña debe tener al menos 8 caracteres.', 'warning');
+            return;
+        }
 
-            usuarios = resultado.usuarios || [];
-            pintarTabla();
+        const boton = formulario.querySelector('[type="submit"]');
+
+        try {
+            if (boton) boton.disabled = true;
+            mostrarMensaje('Registrando usuario...', 'info');
+
+            const resultado = await graphqlRequest(REGISTRAR_USUARIO, {
+                nombre,
+                email,
+                password
+            });
+
+            const { token, usuario } = resultado.registrarUsuario;
+
+            guardarSesion(token, usuario);
+            mostrarMensaje('Usuario registrado correctamente.', 'success');
+
+            formulario.reset();
+            window.location.href = 'index.html';
 
         } catch (error) {
             mostrarMensaje(error.message, 'danger');
+        } finally {
+            if (boton) boton.disabled = false;
         }
-    }
-
-    // Pintar la tabla.
-    function pintarTabla() {
-        if (!tabla) return;
-
-        tabla.innerHTML = '';
-
-        if (contador) {
-            contador.textContent =
-                `${usuarios.length} usuarios registrados`;
-        }
-
-        if (usuarios.length === 0) {
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="5" class="text-center text-muted py-4">
-                        No hay usuarios registrados.
-                    </td>
-                </tr>
-            `;
-            return;
-        }
-
-        usuarios.forEach((usuario, indice) => {
-            const fila = document.createElement('tr');
-
-            const valores = [
-                indice + 1,
-                usuario.nombre || '-',
-                usuario.email || '-',
-                usuario.idiomaNativo || '-'
-            ];
-
-            valores.forEach(valor => {
-                const celda = document.createElement('td');
-                celda.textContent = valor;
-                fila.appendChild(celda);
-            });
-
-            const acciones = document.createElement('td');
-            const boton = document.createElement('button');
-
-            boton.textContent = 'Borrar';
-            boton.className = 'btn btn-danger btn-sm';
-
-            boton.addEventListener('click', () => {
-                eliminarUsuario(usuario);
-            });
-
-            acciones.appendChild(boton);
-            fila.appendChild(acciones);
-            tabla.appendChild(fila);
-        });
-    }
-
-    // Registrar usuario mediante GraphQL.
-    if (formulario) {
-        formulario.addEventListener('submit', async evento => {
-            evento.preventDefault();
-
-            const nombre = document.getElementById('nombre').value.trim();
-            const email = document.getElementById('email').value.trim().toLowerCase();
-            const password = document.getElementById('password').value;
-            const idiomaNativo = document.getElementById('idiomaNativo').value;
-
-            if (!nombre || !email || !password || !idiomaNativo) {
-                mostrarMensaje(
-                    'Debes completar todos los campos.',
-                    'warning'
-                );
-                return;
-            }
-
-            if (password.length < 4) {
-                mostrarMensaje(
-                    'La contraseña debe tener al menos 4 caracteres.',
-                    'warning'
-                );
-                return;
-            }
-
-            if (!OPERACIONES.registrar) {
-                mostrarMensaje(
-                    'Falta conectar la mutación de registro de usuarios de GraphQL.',
-                    'warning'
-                );
-                return;
-            }
-
-            try {
-                const nuevoUsuario = {
-                    nombre,
-                    email,
-                    password,
-                    idiomaNativo
-                };
-
-                await graphqlRequest(
-                    OPERACIONES.registrar,
-                    { input: nuevoUsuario }
-                );
-
-                mostrarMensaje(
-                    'Usuario registrado correctamente.',
-                    'success'
-                );
-
-                formulario.reset();
-                await cargarUsuarios();
-
-            } catch (error) {
-                mostrarMensaje(error.message, 'danger');
-            }
-        });
-    }
-
-    // Eliminar usuario mediante GraphQL.
-    async function eliminarUsuario(usuario) {
-        if (!OPERACIONES.eliminar) {
-            mostrarMensaje(
-                'Falta conectar la mutación de eliminación de GraphQL.',
-                'warning'
-            );
-            return;
-        }
-
-        if (!confirm(`¿Quieres borrar al usuario ${usuario.email}?`)) {
-            return;
-        }
-
-        try {
-            await graphqlRequest(
-                OPERACIONES.eliminar,
-                { id: usuario.id }
-            );
-
-            mostrarMensaje(
-                'Usuario eliminado correctamente.',
-                'success'
-            );
-
-            await cargarUsuarios();
-
-        } catch (error) {
-            mostrarMensaje(error.message, 'danger');
-        }
-    }
-
-    await cargarUsuarios();
+    });
 });

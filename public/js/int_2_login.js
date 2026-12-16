@@ -1,7 +1,19 @@
-
-import { graphqlRequest, guardarToken } from './graphql.js';
-
+import { graphqlRequest } from './graphql.js';
 import { guardarSesion } from './almacenaje.js';
+
+const LOGIN_MUTATION = `
+    mutation LoginUsuario($email: String!, $password: String!) {
+        loginUsuario(email: $email, password: $password) {
+            token
+            usuario {
+                id
+                nombre
+                email
+                rol
+            }
+        }
+    }
+`;
 
 document.addEventListener('DOMContentLoaded', () => {
     const formulario = document.getElementById('formLogin');
@@ -20,35 +32,12 @@ document.addEventListener('DOMContentLoaded', () => {
             boton.disabled = true;
             mensaje.textContent = 'Iniciando sesión...';
 
-            // Pendiente: sustituir por la mutación real del backend.
-            const LOGIN_MUTATION = '';
-
-            if (!LOGIN_MUTATION) {
-                throw new Error(
-                    'El backend todavía no ha publicado la mutación GraphQL de login.'
-                );
-            }
-
             const resultado = await graphqlRequest(LOGIN_MUTATION, {
                 email,
                 password
             });
 
-            const respuesta =
-                resultado.login ||
-                resultado.iniciarSesion ||
-                resultado.autenticarUsuario;
-
-            if (!respuesta) {
-                throw new Error('Respuesta de login no reconocida.');
-            }
-
-            const token = respuesta.token || respuesta.jwt;
-            const usuario = respuesta.usuario || respuesta.user;
-
-            if (!token) {
-                throw new Error('El servidor no ha devuelto el token JWT.');
-            }
+            const { token, usuario } = resultado.loginUsuario;
 
             guardarSesion(token, usuario);
 
