@@ -1,10 +1,5 @@
-/**
- * @file Esquema raíz de GraphQL para la aplicación FullStack.
- * @description Ensambla las consultas (Query) y mutaciones (Mutation) de los módulos
- * de usuarios, intercambios y seleccionados.
- */
-
 import { GraphQLSchema, GraphQLObjectType, GraphQLString } from 'graphql';
+import { userMutations } from './userMutations.js';
 
 const Query = new GraphQLObjectType({
     name: 'Query',
@@ -17,6 +12,14 @@ const Query = new GraphQLObjectType({
     }
 });
 
+const Mutation = new GraphQLObjectType({
+    name: 'Mutation',
+    fields: {
+        ...userMutations
+    }
+});
+
 export const schema = new GraphQLSchema({
-    query: Query
+    query: Query,
+    mutation: Mutation
 });
