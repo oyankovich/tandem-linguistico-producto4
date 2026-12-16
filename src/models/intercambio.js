@@ -9,12 +9,12 @@ export const ESTADOS = ['pendiente', 'aceptado', 'rechazado'];
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REGEX_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Comprueba que la cadena es una fecha real en formato AAAA-MM-DD. */
+
 const esFechaReal = fecha => REGEX_FECHA.test(fecha)
     && !Number.isNaN(Date.parse(fecha))
     && new Date(fecha).toISOString().slice(0, 10) === fecha;
 
-/** Primera letra en mayúscula y el resto en minúscula. */
+
 const capitalizar = texto => typeof texto === 'string'
     ? texto.trim().charAt(0).toUpperCase() + texto.trim().slice(1).toLowerCase()
     : texto;

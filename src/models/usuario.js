@@ -23,7 +23,6 @@ const userSchema = new Schema({
         type: String,
         enum: [
             'admin',
-            'tecnico',
             'particular'
         ],
         default: 'particular'
