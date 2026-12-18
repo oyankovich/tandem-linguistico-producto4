@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import lastModified from './plugins/modified';
 
 const { Schema } = mongoose
 
@@ -83,6 +84,8 @@ const intercambioSchema = new Schema({
     timestamps: true,
     collection: 'intercambio'
 })
+
+intercambioSchema.plugin(lastModified)
 
 const Intercambio = mongoose.model('Intercambio', intercambioSchema)
 
