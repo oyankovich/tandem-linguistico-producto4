@@ -7,7 +7,31 @@ import {
     guardarSeleccionado,
     borrarSeleccionado
 } from './almacenaje.js';
+<<<<<<< HEAD
 import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
+=======
+import { limpiarCacheGraphQL } from './graphql.js';
+import { conectarTiempoReal, EVENTOS, notificar } from './realtime.js';
+
+/** Añade un intercambio a "Mi selección" (Persona 5: Drag & Drop). */
+const MUTATION_SELECCIONAR = `
+    mutation Seleccionar($id: ID!) {
+        guardarSeleccionado(id: $id) {
+            id titulo email fecha idioma nivel descripcion tipo
+        }
+    }
+`;
+
+/** Quita un intercambio de "Mi selección". */
+const MUTATION_QUITAR = `
+    mutation Quitar($id: ID!) {
+        borrarSeleccionado(id: $id)
+    }
+`;
+
+/** Tiempo que una tarjeta queda resaltada tras llegar en directo. */
+const RESALTE_MS = 2500;
+>>>>>>> 708e936cd22d734d1fd6f2df4e11a7ea81cf50ca
 
 const QUERY_INTERCAMBIOS = `
     query IntercambiosDashboard {
@@ -103,6 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let filtroActual = 'otras';
     let intercambios = [];
     let seleccionados = [];
+<<<<<<< HEAD
     let arrastreActual = null;
     let idRecienSoltada = null;
     let timerAviso = null;
@@ -118,6 +143,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         return false;
     }
+=======
+    /** Ids de las tarjetas que acaban de llegar o cambiar en directo (se resaltan un momento). */
+    const resaltados = new Set();
+>>>>>>> 708e936cd22d734d1fd6f2df4e11a7ea81cf50ca
 
     function mostrarAviso(texto, tipo = 'danger') {
         if (!mensajeDashboard) return;
@@ -209,6 +238,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const card = document.createElement('article');
         card.className = `card h-100 border-0 shadow-sm tarjeta-hover ${esOferta ? 'oferta' : 'peticion'}`;
+<<<<<<< HEAD
         if (idRecienSoltada === id) {
             card.classList.add('recien-soltada');
         }
@@ -233,6 +263,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.classList.remove('arrastrando');
             limpiarEstadoArrastre();
         });
+=======
+        card.dataset.id = item.id;
+        // Drag & Drop: la tarjeta se puede arrastrar entre "disponibles" y "Mi selección"
+        card.draggable = true;
+        card.setAttribute('aria-label', `${item.tipo}: ${item.titulo}`);
+        if (resaltados.has(item.id)) card.classList.add('recien-soltada', 'en-directo');
+>>>>>>> 708e936cd22d734d1fd6f2df4e11a7ea81cf50ca
 
         const body = document.createElement('div');
         body.className = 'card-body d-flex flex-column gap-2';
@@ -246,10 +283,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         cabecera.appendChild(badgeTipo);
 
-        if (item.estado && item.estado !== 'aceptado') {
+        // GraphQL devuelve el estado en mayúsculas (ACEPTADO) y los eventos de Socket.io en minúsculas
+        const estado = String(item.estado || '').toLowerCase();
+        if (estado && estado !== 'aceptado') {
             const badgeEstado = document.createElement('span');
             badgeEstado.className = 'badge text-bg-warning text-dark text-capitalize';
-            badgeEstado.textContent = item.estado;
+            badgeEstado.textContent = estado;
             cabecera.appendChild(badgeEstado);
         }
 
@@ -459,9 +498,153 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+<<<<<<< HEAD
     configurarZonaSoltar(contenedorTarjetas, 'disponibles');
     configurarZonaSoltar(contenedorSeleccion, 'seleccion');
     actualizarBotonesFiltro();
     await cargarDatos();
     conectarTiempoReal();
+=======
+    // ==========================================
+    // DRAG & DROP (Persona 5)
+    // ==========================================
+
+    /** Quita las marcas visuales del arrastre. */
+    function terminarArrastre() {
+        delete document.body.dataset.arrastre;
+        document.querySelectorAll('.zona-activa').forEach(zona => zona.classList.remove('zona-activa'));
+        document.querySelectorAll('.arrastrando').forEach(t => t.classList.remove('arrastrando'));
+    }
+
+    /** dragstart: guarda el id de la tarjeta y de qué zona sale. */
+    function alEmpezarArrastre(evento) {
+        const tarjeta = evento.target.closest('article[data-id]');
+        if (!tarjeta) return;
+        evento.dataTransfer.setData('text/plain', tarjeta.dataset.id);
+        evento.dataTransfer.effectAllowed = 'move';
+        tarjeta.classList.add('arrastrando');
+        document.body.dataset.arrastre = evento.currentTarget.dataset.zona;
+    }
+
+    /** dragover: preventDefault() permite soltar en esta zona. */
+    function alPasarPorEncima(evento) {
+        evento.preventDefault();
+        evento.dataTransfer.dropEffect = 'move';
+        evento.currentTarget.classList.add('zona-activa');
+    }
+
+    /** dragleave: quita el resaltado al salir de la zona (no al pasar a un hijo). */
+    function alSalirDeZona(evento) {
+        if (!evento.currentTarget.contains(evento.relatedTarget)) {
+            evento.currentTarget.classList.remove('zona-activa');
+        }
+    }
+
+    /** drop: guarda o quita la selección en el servidor (GraphQL + MongoDB). */
+    async function alSoltar(evento) {
+        evento.preventDefault();
+        const destino = evento.currentTarget.dataset.zona;
+        terminarArrastre();
+
+        const id = evento.dataTransfer.getData('text/plain');
+        const yaSeleccionado = seleccionados.some(s => s.id === id);
+
+        try {
+            if (destino === 'seleccion' && !yaSeleccionado) {
+                const res = await guardarSeleccionado(MUTATION_SELECCIONAR, { id });
+                agregarSeleccionado(res.guardarSeleccionado);
+                mostrarAviso(`"${res.guardarSeleccionado.titulo}" añadido a tu selección.`, 'success');
+            } else if (destino === 'disponibles' && yaSeleccionado) {
+                await borrarSeleccionado(MUTATION_QUITAR, { id });
+                quitarSeleccionado(id);
+                mostrarAviso('Intercambio quitado de tu selección.', 'secondary');
+            }
+        } catch (error) {
+            mostrarAviso(error.message, 'danger');
+        }
+    }
+
+    [contenedorTarjetas, contenedorSeleccion].forEach(zona => {
+        if (!zona) return;
+        zona.addEventListener('dragstart', alEmpezarArrastre);
+        zona.addEventListener('dragend', terminarArrastre);
+        zona.addEventListener('dragover', alPasarPorEncima);
+        zona.addEventListener('dragleave', alSalirDeZona);
+        zona.addEventListener('drop', alSoltar);
+    });
+
+    // ==========================================
+    // TIEMPO REAL CON SOCKET.IO (Persona 5)
+    // ==========================================
+
+    /** Resalta una tarjeta unos segundos y repinta. */
+    function resaltar(id) {
+        resaltados.add(id);
+        setTimeout(() => {
+            resaltados.delete(id);
+            document.querySelectorAll(`article[data-id="${CSS.escape(id)}"]`)
+                .forEach(t => t.classList.remove('en-directo'));
+        }, RESALTE_MS);
+    }
+
+    /** Inserta o actualiza un elemento en una lista por su id, conservando los campos que no llegan (p. ej. email). */
+    function insertarOActualizar(lista, datos) {
+        const posicion = lista.findIndex(item => item.id === datos.id);
+        if (posicion === -1) lista.push(datos);
+        else lista[posicion] = { ...lista[posicion], ...datos };
+    }
+
+    function agregarSeleccionado(datos) {
+        if (!datos?.id) return;
+        insertarOActualizar(seleccionados, datos);
+        pintarDashboard();
+    }
+
+    function quitarSeleccionado(id) {
+        seleccionados = seleccionados.filter(s => s.id !== id);
+        pintarDashboard();
+    }
+
+    /** intercambio:creado / intercambio:actualizado */
+    function alCambiarIntercambio(datos, esNuevo) {
+        // Solo llega { id, estado }: ha dejado de ser público para este usuario
+        if (!datos.titulo) {
+            intercambios = intercambios.filter(item => item.id !== datos.id);
+            pintarDashboard();
+            return;
+        }
+
+        insertarOActualizar(intercambios, datos);
+        if (seleccionados.some(s => s.id === datos.id)) insertarOActualizar(seleccionados, datos);
+        resaltar(datos.id);
+        pintarDashboard();
+
+        if (esNuevo && datos.creadoPor !== usuario?.id) {
+            notificar(`Nuevo intercambio: ${datos.titulo} (${datos.idioma})`, 'info');
+        }
+    }
+
+    conectarTiempoReal({
+        manejadores: {
+            [EVENTOS.creado]: datos => alCambiarIntercambio(datos, true),
+            [EVENTOS.actualizado]: datos => alCambiarIntercambio(datos, false),
+            [EVENTOS.borrado]: ({ id }) => {
+                intercambios = intercambios.filter(item => item.id !== id);
+                seleccionados = seleccionados.filter(item => item.id !== id);
+                pintarDashboard();
+            },
+            // La selección también se sincroniza entre pestañas o dispositivos del mismo usuario
+            [EVENTOS.seleccionado]: datos => agregarSeleccionado(datos),
+            [EVENTOS.seleccionBorrada]: ({ id }) => quitarSeleccionado(id)
+        },
+        // Si se han perdido eventos durante un corte, se vuelve a pedir todo sin caché
+        alReconectar: () => {
+            limpiarCacheGraphQL();
+            cargarDatos();
+        }
+    });
+
+    actualizarBotonesFiltro();
+    await cargarDatos();
+>>>>>>> 708e936cd22d734d1fd6f2df4e11a7ea81cf50ca
 });

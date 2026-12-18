@@ -14,14 +14,25 @@ import { Server } from 'socket.io';
 import { connectDB } from './config/db.js';
 import { verificarToken } from './graphql/auth.js';
 import { schema } from './graphql/schema.js';
+<<<<<<< HEAD
 import { socketManager } from './sockets/socketManager.js';
+=======
+import { configurarSockets } from './sockets/socketManager.js';
+>>>>>>> 708e936cd22d734d1fd6f2df4e11a7ea81cf50ca
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const httpServer = http.createServer(app);
-const io = new Server(httpServer);
+const io = new Server(httpServer, {
+    // Mensajes de latido del propio Socket.io para detectar conexiones caídas
+    pingInterval: 25000,
+    pingTimeout: 20000,
+    // Recupera los eventos perdidos si la conexión se corta menos de 2 minutos
+    connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: false }
+});
+configurarSockets(io);
 
 socketManager(io);
 
