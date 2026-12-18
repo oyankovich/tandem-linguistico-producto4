@@ -14,13 +14,21 @@ import { verificarToken } from './graphql/auth.js';
 import { Server } from 'socket.io';
 import { connectDB } from './config/db.js';
 import { schema } from './graphql/schema.js';
+import { configurarSockets } from './sockets/socketManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const httpServer = http.createServer(app);
-const io = new Server(httpServer);
+const io = new Server(httpServer, {
+    // Mensajes de latido del propio Socket.io para detectar conexiones caídas
+    pingInterval: 25000,
+    pingTimeout: 20000,
+    // Recupera los eventos perdidos si la conexión se corta menos de 2 minutos
+    connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: false }
+});
+configurarSockets(io);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
