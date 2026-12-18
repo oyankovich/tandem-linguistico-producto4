@@ -51,6 +51,18 @@ function comprobarId(id) {
     }
 }
 
+/** Mismas reglas de visibilidad que en el módulo de intercambios. */
+function puedeVerIntercambio(intercambio, usuario) {
+    return Boolean(intercambio) && (
+        usuario.rol === 'admin'
+        || intercambio.estado === 'aceptado'
+        || (
+            Boolean(intercambio.creadoPor)
+            && String(intercambio.creadoPor).toLowerCase() === String(usuario.id).toLowerCase()
+        )
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Consultas
 // ---------------------------------------------------------------------------
@@ -68,8 +80,10 @@ export const seleccionesQuery = {
                 .populate('intercambio')
                 .lean();
 
-            // Si un intercambio ya no existe, populate devuelve null y se descarta
-            return seleccionados.map(s => s.intercambio).filter(Boolean);
+            // Descarta intercambios borrados (null) o que ya no son visibles para este usuario
+            return seleccionados
+                .map(s => s.intercambio)
+                .filter(intercambio => puedeVerIntercambio(intercambio, usuario));
         }
     }
 };
@@ -85,17 +99,12 @@ export const seleccionesMutation = {
         args: { id: { type: new GraphQLNonNull(GraphQLID) } },
         async resolve(_, args, context) {
             const usuario = requiereLogin(context);
-            comprobarId(args.id);
+            const idObjetivo = String(args.id).trim().toLowerCase();
+            comprobarId(idObjetivo);
 
-            const intercambio = await Intercambio.findById(args.id).lean();
+            const intercambio = await Intercambio.findById(idObjetivo).lean();
 
-            // Mismas reglas de visibilidad que en el módulo de intercambios
-            const puedeVerlo = intercambio && (
-                usuario.rol === 'admin'
-                || intercambio.estado === 'aceptado'
-                || intercambio.creadoPor === usuario.id
-            );
-            if (!puedeVerlo) {
+            if (!puedeVerIntercambio(intercambio, usuario)) {
                 error('Intercambio no encontrado', 'NOT_FOUND');
             }
 
@@ -117,18 +126,19 @@ export const seleccionesMutation = {
         args: { id: { type: new GraphQLNonNull(GraphQLID) } },
         async resolve(_, args, context) {
             const usuario = requiereLogin(context);
-            comprobarId(args.id);
+            const idObjetivo = String(args.id).trim().toLowerCase();
+            comprobarId(idObjetivo);
 
             const resultado = await Seleccionado.deleteOne({
                 usuarioId: usuario.id,
-                intercambio: args.id
+                intercambio: idObjetivo
             });
 
             if (resultado.deletedCount === 0) {
                 error('Ese intercambio no está en tu selección', 'NOT_FOUND');
             }
 
-            emitirSeleccion(context, usuario.id, 'seleccion:borrada', args.id);
+            emitirSeleccion(context, usuario.id, 'seleccion:borrada', idObjetivo);
             return 'Intercambio quitado de la selección correctamente';
         }
     }

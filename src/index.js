@@ -10,10 +10,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createHandler } from 'graphql-http/lib/use/express';
-import { verificarToken } from './graphql/auth.js';
 import { Server } from 'socket.io';
 import { connectDB } from './config/db.js';
+import { verificarToken } from './graphql/auth.js';
 import { schema } from './graphql/schema.js';
+import { socketManager } from './sockets/socketManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,6 +22,8 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const httpServer = http.createServer(app);
 const io = new Server(httpServer);
+
+socketManager(io);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
@@ -31,16 +34,20 @@ app.all('/graphql', createHandler({
         const authHeader = req.headers?.authorization || req.raw?.headers?.authorization || '';
         let usuario = null;
 
-        if (authHeader.startsWith('Bearer ')) {
-            const token = authHeader.slice(7);
-            usuario = verificarToken(token);
-
+        if (/^bearer\s+/i.test(authHeader)) {
+            const token = authHeader.replace(/^bearer\s+/i, '').trim();
+            if (token) {
+                try {
+                    usuario = verificarToken(token);
+                } catch {
+                    usuario = null;
+                }
+            }
         }
 
         return { usuario, io };
     }
-})
-);
+}));
 
 app.use((err, _req, res, _next) => {
     console.error('Error interno en el servidor:', err.message);

@@ -40,7 +40,12 @@ const intercambioSchema = new Schema({
         validate: [
             { validator: esFechaReal, message: 'La fecha debe tener el formato AAAA-MM-DD' },
             {
-                validator: fecha => fecha >= new Date().toISOString().slice(0, 10),
+                validator(fecha) {
+                    if (this && typeof this.isModified === 'function' && !this.isNew && !this.isModified('fecha')) {
+                        return true;
+                    }
+                    return fecha >= new Date().toISOString().slice(0, 10);
+                },
                 message: 'La fecha no puede ser anterior a hoy'
             }
         ]

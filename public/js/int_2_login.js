@@ -1,5 +1,9 @@
 import { graphqlRequest } from './graphql.js';
-import { guardarSesion } from './almacenaje.js';
+import {
+    guardarSesion,
+    obtenerSesionActiva,
+    obtenerUsuarioActivo
+} from './almacenaje.js';
 
 const LOGIN_MUTATION = `
     mutation LoginUsuario($email: String!, $password: String!) {
@@ -10,6 +14,7 @@ const LOGIN_MUTATION = `
                 nombre
                 email
                 rol
+                idiomaNativo
             }
         }
     }
@@ -17,37 +22,67 @@ const LOGIN_MUTATION = `
 
 document.addEventListener('DOMContentLoaded', () => {
     const formulario = document.getElementById('formLogin');
+    const inputEmail = document.getElementById('email');
+    const inputPassword = document.getElementById('password');
     const mensaje = document.getElementById('mensajeLogin');
     const boton = document.getElementById('submitBtn');
+    const usuarioNav = document.getElementById('usuarioNav');
+
+    const sesionActiva = obtenerSesionActiva();
+    const usuarioActivo = obtenerUsuarioActivo();
+
+    if (usuarioNav) {
+        usuarioNav.textContent = sesionActiva && usuarioActivo?.email
+            ? `👤 ${usuarioActivo.email}`
+            : 'no login';
+    }
 
     if (!formulario) return;
+
+    function mostrarMensaje(texto, tipo = 'danger') {
+        if (!mensaje) return;
+        mensaje.textContent = texto;
+        mensaje.className = `alert alert-${tipo} mt-3 mb-0`;
+    }
 
     formulario.addEventListener('submit', async (evento) => {
         evento.preventDefault();
 
-        const email = document.getElementById('email').value.trim();
-        const password = document.getElementById('password').value;
+        const email = inputEmail ? inputEmail.value.trim().toLowerCase() : '';
+        const password = inputPassword ? inputPassword.value : '';
+
+        if (!email || !password.trim()) {
+            mostrarMensaje('Introduce tu correo y contraseña.', 'warning');
+            return;
+        }
+
+        let redirigiendo = false;
 
         try {
-            boton.disabled = true;
-            mensaje.textContent = 'Iniciando sesión...';
+            if (boton) boton.disabled = true;
+            mostrarMensaje('Iniciando sesión...', 'info');
 
             const resultado = await graphqlRequest(LOGIN_MUTATION, {
                 email,
                 password
             });
 
-            const { token, usuario } = resultado.loginUsuario;
+            const sesion = resultado?.loginUsuario;
+            if (!sesion?.token || !sesion?.usuario) {
+                throw new Error('No se pudo iniciar sesión. Inténtalo de nuevo.');
+            }
 
-            guardarSesion(token, usuario);
+            guardarSesion(sesion.token, sesion.usuario);
 
-            mensaje.textContent = 'Inicio de sesión correcto.';
+            mostrarMensaje('Inicio de sesión correcto.', 'success');
+            redirigiendo = true;
             window.location.href = 'index.html';
-
         } catch (error) {
-            mensaje.textContent = error.message;
+            mostrarMensaje(error?.message || 'Error al iniciar sesión.', 'danger');
         } finally {
-            boton.disabled = false;
+            if (!redirigiendo && boton) {
+                boton.disabled = false;
+            }
         }
     });
 });

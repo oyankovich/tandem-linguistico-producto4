@@ -65,6 +65,54 @@
 
     <div class="row g-4">
 
+      <!-- ===== MI PERFIL (solo con sesión activa) ===== -->
+      <section class="col-12 d-none" id="seccionMiPerfil">
+        <div class="card shadow-sm">
+          <div class="card-header bg-white py-3">
+            <h2 class="h5 mb-1"><span class="badge rounded-pill text-bg-light text-primary me-2">Perfil</span>Mi perfil
+            </h2>
+            <p class="small text-muted mb-0">Actualiza tus datos personales. Deja la contraseña vacía para mantenerla.
+            </p>
+          </div>
+          <div class="card-body">
+            <form id="formMiPerfil" class="row g-3" novalidate>
+              <div class="col-md-3">
+                <label for="perfilNombre" class="form-label fw-semibold">Nombre</label>
+                <input type="text" id="perfilNombre" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label for="perfilEmail" class="form-label fw-semibold">Email</label>
+                <input type="email" id="perfilEmail" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label for="perfilIdiomaNativo" class="form-label fw-semibold">Idioma nativo</label>
+                <select id="perfilIdiomaNativo" class="form-select" required>
+                  <option value="">Elige idioma</option>
+                  <option value="español">Español</option>
+                  <option value="catalán">Catalán</option>
+                  <option value="inglés">Inglés</option>
+                  <option value="francés">Francés</option>
+                  <option value="alemán">Alemán</option>
+                  <option value="italiano">Italiano</option>
+                  <option value="portugués">Portugués</option>
+                  <option value="chino">Chino</option>
+                  <option value="japonés">Japonés</option>
+                  <option value="árabe">Árabe</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label for="perfilPassword" class="form-label fw-semibold">Nueva contraseña</label>
+                <input type="password" id="perfilPassword" class="form-control" placeholder="Opcional (mín. 8)">
+              </div>
+              <div class="col-12 d-flex justify-content-end">
+                <button type="submit" id="btnGuardarPerfil" class="btn btn-primary fw-semibold">Guardar cambios</button>
+              </div>
+            </form>
+            <div id="mensajePerfil" role="alert" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- ===== 01 · FORMULARIO DE ALTA ===== -->
       <section class="col-lg-5">
         <div class="card shadow-sm h-100">

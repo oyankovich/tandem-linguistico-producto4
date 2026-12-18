@@ -44,12 +44,12 @@ userSchema.pre('save', async function () {
     this.$locals.nuevo = this.isNew;
 
     // Normalizamos campos posibles, nombre y contraseña es erroneo normalizarlos //
-    if (this.isModified('email')) {
+    if (this.isModified('email') && this.email) {
         this.email = this.email.toLowerCase().trim();
     }
 
-    if (this.isModified('idiomaNativo') && this.idiomaNativo) {
-        this.idiomaNativo = this.idiomaNativo.toLowerCase().trim();
+    if (this.isModified('idiomaNativo')) {
+        this.idiomaNativo = this.idiomaNativo ? this.idiomaNativo.toLowerCase().trim() : null;
     }
 });
 
@@ -59,7 +59,7 @@ userSchema.post('save', function (doc) {
         console.log(`Campos modificados correctamente para usuario: ${doc.nombre}`);
     } else {
         console.log(
-            `Bienvenido ${doc.nombre}, gracias por registrarte con tu email:${doc.email}`
+            `Bienvenido ${doc.nombre}, gracias por registrarte con tu email: ${doc.email}`
         );
     }
 });

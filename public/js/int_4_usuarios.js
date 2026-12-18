@@ -1,4 +1,4 @@
-import { graphqlRequest } from './graphql.js';
+import { graphqlRequest, obtenerToken } from './graphql.js';
 import {
     guardarSesion,
     obtenerUsuarioActivo,
@@ -31,6 +31,40 @@ const OPERACIONES = {
             }
         }
     `,
+    miPerfil: `
+        query MiPerfil {
+            miPerfil {
+                id
+                nombre
+                email
+                rol
+                idiomaNativo
+            }
+        }
+    `,
+    actualizar: `
+        mutation ActualizarUsuario(
+            $id: ID!,
+            $nombre: String,
+            $email: String,
+            $password: String,
+            $idiomaNativo: String
+        ) {
+            actualizarUsuario(
+                id: $id,
+                nombre: $nombre,
+                email: $email,
+                password: $password,
+                idiomaNativo: $idiomaNativo
+            ) {
+                id
+                nombre
+                email
+                rol
+                idiomaNativo
+            }
+        }
+    `,
     listar: `
         query ListarUsuarios {
             usuarios {
@@ -57,6 +91,8 @@ const OPERACIONES = {
     `
 };
 
+const normalizarId = id => String(id ?? '').trim().toLowerCase();
+
 document.addEventListener('DOMContentLoaded', async () => {
     const formulario = document.getElementById('formUsuario');
     const tabla = document.getElementById('tablaUsuarios');
@@ -66,15 +102,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     const botonCerrarSesion = document.getElementById('btnCerrarSesion');
     const linkLogin = document.getElementById('linkLogin');
 
-    const sesionActiva = obtenerSesionActiva();
-    const usuarioActivo = obtenerUsuarioActivo();
-    const esAdmin = sesionActiva && usuarioActivo?.rol === 'admin';
+    const seccionMiPerfil = document.getElementById('seccionMiPerfil');
+    const formMiPerfil = document.getElementById('formMiPerfil');
+    const perfilNombre = document.getElementById('perfilNombre');
+    const perfilEmail = document.getElementById('perfilEmail');
+    const perfilIdiomaNativo = document.getElementById('perfilIdiomaNativo');
+    const perfilPassword = document.getElementById('perfilPassword');
+    const mensajePerfil = document.getElementById('mensajePerfil');
+    const btnGuardarPerfil = document.getElementById('btnGuardarPerfil');
 
-    if (usuarioNav) {
-        usuarioNav.textContent = sesionActiva && usuarioActivo
+    const sesionActiva = obtenerSesionActiva();
+    let usuarioActivo = obtenerUsuarioActivo();
+    const esAdmin = sesionActiva && usuarioActivo?.rol === 'admin';
+    let perfilActual = null;
+
+    function actualizarNav() {
+        if (!usuarioNav) return;
+        usuarioNav.textContent = obtenerSesionActiva() && usuarioActivo
             ? `👤 ${usuarioActivo.email}`
             : 'no login';
     }
+
+    actualizarNav();
 
     if (sesionActiva && botonCerrarSesion) {
         botonCerrarSesion.classList.remove('d-none');
@@ -86,10 +135,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         linkLogin.classList.remove('d-none');
     }
 
+    function redirigirSiSesionCaducada(error) {
+        if (error?.message?.includes('Tienes que iniciar sesión')) {
+            cerrarSesion();
+            window.location.href = 'login.html';
+            return true;
+        }
+        return false;
+    }
+
+    function mostrarEn(elemento, texto, tipo) {
+        if (!elemento) return;
+        elemento.textContent = texto;
+        elemento.className = `alert alert-${tipo} mt-3 mb-0`;
+    }
+
     function mostrarMensaje(texto, tipo) {
-        if (!mensaje) return;
-        mensaje.textContent = texto;
-        mensaje.className = `alert alert-${tipo} mt-3`;
+        mostrarEn(mensaje, texto, tipo);
+    }
+
+    function seleccionarIdioma(select, valor) {
+        if (!select) return;
+        const buscado = String(valor ?? '').trim().toLowerCase();
+        if (!buscado) {
+            select.value = '';
+            return;
+        }
+        let opcion = [...select.options].find(o => o.value.trim().toLowerCase() === buscado);
+        if (!opcion) {
+            opcion = document.createElement('option');
+            opcion.value = buscado;
+            opcion.textContent = buscado.charAt(0).toUpperCase() + buscado.slice(1);
+            select.appendChild(opcion);
+        }
+        select.value = opcion.value;
     }
 
     function mostrarFilaEstado(texto) {
@@ -104,6 +183,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         tabla.appendChild(fila);
     }
 
+    async function cargarMiPerfil() {
+        if (!seccionMiPerfil || !formMiPerfil) return;
+        seccionMiPerfil.classList.remove('d-none');
+
+        try {
+            const data = await graphqlRequest(OPERACIONES.miPerfil);
+            perfilActual = data.miPerfil;
+            if (!perfilActual) return;
+
+            perfilNombre.value = perfilActual.nombre ?? '';
+            perfilEmail.value = perfilActual.email ?? '';
+            seleccionarIdioma(perfilIdiomaNativo, perfilActual.idiomaNativo);
+            perfilPassword.value = '';
+        } catch (error) {
+            if (redirigirSiSesionCaducada(error)) return;
+            mostrarEn(mensajePerfil, error.message, 'danger');
+        }
+    }
+
     async function cargarUsuarios() {
         if (!tabla) return;
 
@@ -111,11 +209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const data = await graphqlRequest(OPERACIONES.listar);
             pintarTabla(data.usuarios || []);
         } catch (error) {
-            if (error.message.includes('Tienes que iniciar sesión')) {
-                cerrarSesion();
-                window.location.href = 'login.html';
-                return;
-            }
+            if (redirigirSiSesionCaducada(error)) return;
             mostrarFilaEstado('No se pudo cargar el listado de usuarios.');
             mostrarMensaje(error.message, 'danger');
         }
@@ -123,6 +217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function pintarTabla(usuarios) {
         tabla.innerHTML = '';
+        const miId = normalizarId(usuarioActivo?.id);
 
         if (contador) {
             contador.textContent =
@@ -135,7 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         usuarios.forEach((usuario) => {
-            const esPropio = usuario.id === usuarioActivo?.id;
+            const esPropio = normalizarId(usuario.id) === miId;
             const fila = document.createElement('tr');
 
             const celdaId = document.createElement('td');
@@ -177,6 +272,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     usuario.rol = selectRol.value;
                     mostrarMensaje(`Rol de ${usuario.email} actualizado a "${usuario.rol}".`, 'success');
                 } catch (error) {
+                    if (redirigirSiSesionCaducada(error)) return;
                     selectRol.value = rolAnterior;
                     mostrarMensaje(error.message, 'danger');
                 } finally {
@@ -206,6 +302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         mostrarMensaje('Usuario eliminado correctamente.', 'success');
                         await cargarUsuarios();
                     } catch (error) {
+                        if (redirigirSiSesionCaducada(error)) return;
                         botonEliminar.disabled = false;
                         mostrarMensaje(error.message, 'danger');
                     }
@@ -218,11 +315,78 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    if (sesionActiva) {
+        await cargarMiPerfil();
+    }
+
     if (esAdmin) {
         await cargarUsuarios();
     } else {
         mostrarFilaEstado('Solo un administrador puede consultar y gestionar el listado de usuarios.');
         if (contador) contador.textContent = 'Acceso restringido a administradores';
+    }
+
+    if (formMiPerfil) {
+        formMiPerfil.addEventListener('submit', async (evento) => {
+            evento.preventDefault();
+            if (!perfilActual) return;
+
+            const nombre = perfilNombre.value.trim();
+            const email = perfilEmail.value.trim().toLowerCase();
+            const idiomaNativo = perfilIdiomaNativo.value.trim().toLowerCase();
+            const password = perfilPassword.value;
+
+            if (!nombre || !email || !idiomaNativo) {
+                mostrarEn(mensajePerfil, 'Completa nombre, email e idioma nativo.', 'warning');
+                return;
+            }
+
+            if (password && (!password.trim() || password.length < 8)) {
+                mostrarEn(mensajePerfil, 'La nueva contraseña debe tener al menos 8 caracteres.', 'warning');
+                return;
+            }
+
+            const variables = { id: perfilActual.id };
+            if (nombre !== String(perfilActual.nombre ?? '').trim()) variables.nombre = nombre;
+            if (email !== String(perfilActual.email ?? '').trim().toLowerCase()) variables.email = email;
+            if (idiomaNativo !== String(perfilActual.idiomaNativo ?? '').trim().toLowerCase()) {
+                variables.idiomaNativo = idiomaNativo;
+            }
+            if (password) variables.password = password;
+
+            if (Object.keys(variables).length === 1) {
+                mostrarEn(mensajePerfil, 'No has indicado ningún dato para modificar.', 'warning');
+                return;
+            }
+
+            try {
+                if (btnGuardarPerfil) btnGuardarPerfil.disabled = true;
+                const data = await graphqlRequest(OPERACIONES.actualizar, variables);
+                perfilActual = data.actualizarUsuario;
+                usuarioActivo = perfilActual;
+
+                const tokenActual = obtenerToken();
+                if (!tokenActual) {
+                    cerrarSesion();
+                    window.location.href = 'login.html';
+                    return;
+                }
+                guardarSesion(tokenActual, perfilActual);
+                actualizarNav();
+                perfilPassword.value = '';
+                mostrarEn(mensajePerfil, 'Perfil actualizado correctamente.', 'success');
+
+                if (esAdmin) {
+                    await cargarUsuarios();
+                }
+            } catch (error) {
+                if (!redirigirSiSesionCaducada(error)) {
+                    mostrarEn(mensajePerfil, error.message, 'danger');
+                }
+            } finally {
+                if (btnGuardarPerfil) btnGuardarPerfil.disabled = false;
+            }
+        });
     }
 
     if (!formulario) return;
@@ -240,7 +404,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        if (password.length < 8) {
+        if (!password.trim() || password.length < 8) {
             mostrarMensaje('La contraseña debe tener al menos 8 caracteres.', 'warning');
             return;
         }

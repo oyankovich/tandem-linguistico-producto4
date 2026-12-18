@@ -2,7 +2,7 @@ import { GraphQLError } from 'graphql';
 
 // Comprueba que hay un usuario con sesión iniciada
 export function requiereLogin(context) {
-    if (!context.usuario) {
+    if (!context?.usuario) {
         throw new GraphQLError('Tienes que iniciar sesión', {
             extensions: { code: 'UNAUTHENTICATED' }
         });
@@ -24,7 +24,9 @@ export function requiereAdmin(context) {
 // Deja pasar al admin o al dueño del recurso
 export function requiereDuenoOAdmin(context, idDueno) {
     const usuario = requiereLogin(context);
-    if (usuario.rol !== 'admin' && usuario.id !== String(idDueno)) {
+    const idUsuario = String(usuario.id ?? '').trim().toLowerCase();
+    const idObjetivo = idDueno ? String(idDueno).trim().toLowerCase() : '';
+    if (usuario.rol !== 'admin' && (!idObjetivo || idUsuario !== idObjetivo)) {
         throw new GraphQLError('No tienes permiso para acceder a esto', {
             extensions: { code: 'FORBIDDEN' }
         });

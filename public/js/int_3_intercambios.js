@@ -1,11 +1,12 @@
 import { graphqlRequest } from './graphql.js';
 import { obtenerUsuarioActivo, obtenerSesionActiva, cerrarSesion } from './almacenaje.js';
+import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
 
 const OPERACIONES = {
     listar: `
         query ListarIntercambios {
             intercambios(orden: FECHA_ASC) {
-                id titulo email fecha idioma nivel descripcion tipo estado creadoPor
+                id titulo email fecha idioma nivel descripcion tipo estado creadoPor motivoRechazo
             }
         }
     `,
@@ -29,12 +30,47 @@ const OPERACIONES = {
             }
         }
     `,
+    actualizar: `
+        mutation ActualizarIntercambio(
+            $id: ID!, $titulo: String, $email: String, $fecha: String,
+            $idioma: String, $nivel: String, $descripcion: String, $tipo: String
+        ) {
+            actualizarIntercambio(
+                id: $id, titulo: $titulo, email: $email, fecha: $fecha,
+                idioma: $idioma, nivel: $nivel, descripcion: $descripcion, tipo: $tipo
+            ) {
+                id titulo email fecha idioma nivel descripcion tipo estado creadoPor motivoRechazo
+            }
+        }
+    `,
+    aceptar: `
+        mutation AceptarIntercambio($id: ID!) {
+            aceptarIntercambio(id: $id) {
+                id estado
+            }
+        }
+    `,
+    rechazar: `
+        mutation RechazarIntercambio($id: ID!, $motivo: String) {
+            rechazarIntercambio(id: $id, motivo: $motivo) {
+                id estado motivoRechazo
+            }
+        }
+    `,
     eliminar: `
         mutation BorrarIntercambio($id: ID!) {
             borrarIntercambio(id: $id)
         }
     `
 };
+
+const CLASE_ESTADO = {
+    aceptado: 'text-bg-success',
+    pendiente: 'text-bg-warning text-dark',
+    rechazado: 'text-bg-danger'
+};
+
+const normalizarId = id => String(id ?? '').trim().toLowerCase();
 
 let intercambios = [];
 
@@ -45,6 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const formulario = document.getElementById('formIntercambio');
+    const inputEmail = document.getElementById('email');
+    const inputFecha = document.getElementById('fecha');
     const tabla = document.getElementById('tablaIntercambios');
     const mensaje = document.getElementById('mensaje');
     const contador = document.getElementById('contadorIntercambios');
@@ -52,7 +90,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     const botonGuardar = document.getElementById('btnGuardar');
     const botonCerrarSesion = document.getElementById('btnCerrarSesion');
 
+    const modalEditarEl = document.getElementById('modalEditarIntercambio');
+    const formEditar = document.getElementById('formEditarIntercambio');
+    const mensajeEditar = document.getElementById('mensajeEditar');
+    const btnGuardarEdicion = document.getElementById('btnGuardarEdicion');
+
+    const modalRechazarEl = document.getElementById('modalRechazarIntercambio');
+    const formRechazar = document.getElementById('formRechazarIntercambio');
+    const inputRechazoMotivo = document.getElementById('rechazoMotivo');
+    const mensajeRechazar = document.getElementById('mensajeRechazar');
+    const btnConfirmarRechazo = document.getElementById('btnConfirmarRechazo');
+
     const usuario = obtenerUsuarioActivo();
+    const miId = normalizarId(usuario?.id);
+    const esAdmin = usuario?.rol === 'admin';
+
+    let intercambioEnEdicion = null;
+    let idPendienteRechazo = null;
 
     if (usuarioNav) {
         usuarioNav.textContent = usuario
@@ -62,12 +116,75 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (botonCerrarSesion) {
         botonCerrarSesion.addEventListener('click', () => {
+            detenerTiempoReal();
             cerrarSesion();
             window.location.href = 'login.html';
         });
     }
 
     if (!formulario || !tabla) return;
+
+    function redirigirSiSesionCaducada(error) {
+        if (error?.message?.includes('Tienes que iniciar sesión')) {
+            detenerTiempoReal();
+            cerrarSesion();
+            window.location.href = 'login.html';
+            return true;
+        }
+        return false;
+    }
+
+    function obtenerFechaActual() {
+        const hoy = new Date();
+        const anio = hoy.getFullYear();
+        const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+        const dia = String(hoy.getDate()).padStart(2, '0');
+        return `${anio}-${mes}-${dia}`;
+    }
+
+    function mostrarEn(elemento, texto, tipo = 'danger') {
+        if (!elemento) return;
+        elemento.textContent = texto;
+        elemento.className = `alert alert-${tipo} mt-3 mb-0`;
+    }
+
+    function limpiarMensaje(elemento) {
+        if (!elemento) return;
+        elemento.textContent = '';
+        elemento.className = '';
+    }
+
+    function mostrarMensaje(texto, esError) {
+        mostrarEn(mensaje, texto, esError ? 'danger' : 'success');
+    }
+
+    function prefillFormularioAlta() {
+        if (inputEmail && usuario?.email) {
+            inputEmail.value = usuario.email;
+        }
+        if (inputFecha) {
+            inputFecha.min = obtenerFechaActual();
+        }
+    }
+
+    function seleccionarIdioma(select, valor) {
+        if (!select) return;
+        const buscado = String(valor ?? '').trim().toLowerCase();
+        const opcion = [...select.options].find(o => o.value.trim().toLowerCase() === buscado);
+        select.value = opcion ? opcion.value : '';
+    }
+
+    function abrirModal(elemento) {
+        if (!elemento || !window.bootstrap?.Modal) return;
+        window.bootstrap.Modal.getOrCreateInstance(elemento).show();
+    }
+
+    function cerrarModal(elemento) {
+        if (!elemento || !window.bootstrap?.Modal) return;
+        window.bootstrap.Modal.getInstance(elemento)?.hide();
+    }
+
+    prefillFormularioAlta();
 
     formulario.addEventListener('submit', async (evento) => {
         evento.preventDefault();
@@ -87,11 +204,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             tipo: document.getElementById('tipo').value
         };
 
-        if (
-            intercambio.titulo.length < 3 ||
-            intercambio.descripcion.length < 10
-        ) {
-            mostrarMensaje('Revisa el título y la descripción.', true);
+        if (intercambio.titulo.length < 3 || intercambio.titulo.length > 100) {
+            mostrarMensaje('El título debe tener entre 3 y 100 caracteres.', true);
+            return;
+        }
+
+        if (intercambio.descripcion.length < 10 || intercambio.descripcion.length > 500) {
+            mostrarMensaje('La descripción debe tener entre 10 y 500 caracteres.', true);
             return;
         }
 
@@ -112,14 +231,132 @@ document.addEventListener('DOMContentLoaded', async () => {
             mostrarMensaje(aviso, false);
             formulario.reset();
             formulario.classList.remove('was-validated');
+            prefillFormularioAlta();
 
             await cargarIntercambios();
         } catch (error) {
-            mostrarMensaje(error.message, true);
+            if (!redirigirSiSesionCaducada(error)) {
+                mostrarMensaje(error.message, true);
+            }
         } finally {
             if (botonGuardar) botonGuardar.disabled = false;
         }
     });
+
+    if (formEditar) {
+        formEditar.addEventListener('submit', async (evento) => {
+            evento.preventDefault();
+            if (!intercambioEnEdicion) return;
+
+            limpiarMensaje(mensajeEditar);
+
+            const nuevos = {
+                titulo: document.getElementById('editTitulo').value.trim(),
+                email: document.getElementById('editEmail').value.trim().toLowerCase(),
+                fecha: document.getElementById('editFecha').value,
+                idioma: document.getElementById('editIdioma').value,
+                nivel: document.getElementById('editNivel').value.trim().toUpperCase(),
+                descripcion: document.getElementById('editDescripcion').value.trim(),
+                tipo: document.getElementById('editTipo').value
+            };
+
+            if (nuevos.titulo.length < 3 || nuevos.titulo.length > 100) {
+                mostrarEn(mensajeEditar, 'El título debe tener entre 3 y 100 caracteres.');
+                return;
+            }
+            if (nuevos.descripcion.length < 10 || nuevos.descripcion.length > 500) {
+                mostrarEn(mensajeEditar, 'La descripción debe tener entre 10 y 500 caracteres.');
+                return;
+            }
+            if (!nuevos.idioma || !nuevos.nivel || !nuevos.tipo || !nuevos.email) {
+                mostrarEn(mensajeEditar, 'Completa todos los campos obligatorios.');
+                return;
+            }
+
+            const variables = { id: intercambioEnEdicion.id };
+
+            if (nuevos.titulo !== String(intercambioEnEdicion.titulo ?? '').trim()) {
+                variables.titulo = nuevos.titulo;
+            }
+            if (nuevos.email !== String(intercambioEnEdicion.email ?? '').trim().toLowerCase()) {
+                variables.email = nuevos.email;
+            }
+            if (nuevos.fecha !== String(intercambioEnEdicion.fecha ?? '')) {
+                if (nuevos.fecha < obtenerFechaActual()) {
+                    mostrarEn(mensajeEditar, 'La fecha no puede ser anterior a hoy.');
+                    return;
+                }
+                variables.fecha = nuevos.fecha;
+            }
+            if (nuevos.idioma.toLowerCase() !== String(intercambioEnEdicion.idioma ?? '').trim().toLowerCase()) {
+                variables.idioma = nuevos.idioma;
+            }
+            if (nuevos.nivel !== String(intercambioEnEdicion.nivel ?? '').trim().toUpperCase()) {
+                variables.nivel = nuevos.nivel;
+            }
+            if (nuevos.descripcion !== String(intercambioEnEdicion.descripcion ?? '').trim()) {
+                variables.descripcion = nuevos.descripcion;
+            }
+            if (nuevos.tipo !== String(intercambioEnEdicion.tipo ?? '')) {
+                variables.tipo = nuevos.tipo;
+            }
+
+            if (Object.keys(variables).length === 1) {
+                mostrarEn(mensajeEditar, 'No has indicado ningún dato para modificar.', 'warning');
+                return;
+            }
+
+            try {
+                if (btnGuardarEdicion) btnGuardarEdicion.disabled = true;
+                const res = await graphqlRequest(OPERACIONES.actualizar, variables);
+                const nuevoEstado = res?.actualizarIntercambio?.estado;
+
+                cerrarModal(modalEditarEl);
+                intercambioEnEdicion = null;
+
+                const aviso = !esAdmin && nuevoEstado === 'pendiente'
+                    ? 'Intercambio actualizado (pendiente de nueva aprobación).'
+                    : 'Intercambio actualizado correctamente.';
+                mostrarMensaje(aviso, false);
+                await cargarIntercambios();
+            } catch (error) {
+                if (!redirigirSiSesionCaducada(error)) {
+                    mostrarEn(mensajeEditar, error.message);
+                }
+            } finally {
+                if (btnGuardarEdicion) btnGuardarEdicion.disabled = false;
+            }
+        });
+    }
+
+    if (formRechazar) {
+        formRechazar.addEventListener('submit', async (evento) => {
+            evento.preventDefault();
+            if (!idPendienteRechazo) return;
+
+            limpiarMensaje(mensajeRechazar);
+            const motivo = inputRechazoMotivo?.value.trim() || null;
+
+            try {
+                if (btnConfirmarRechazo) btnConfirmarRechazo.disabled = true;
+                await graphqlRequest(OPERACIONES.rechazar, {
+                    id: idPendienteRechazo,
+                    motivo
+                });
+
+                cerrarModal(modalRechazarEl);
+                idPendienteRechazo = null;
+                mostrarMensaje('Intercambio rechazado correctamente.', false);
+                await cargarIntercambios();
+            } catch (error) {
+                if (!redirigirSiSesionCaducada(error)) {
+                    mostrarEn(mensajeRechazar, error.message);
+                }
+            } finally {
+                if (btnConfirmarRechazo) btnConfirmarRechazo.disabled = false;
+            }
+        });
+    }
 
     async function cargarIntercambios() {
         try {
@@ -132,6 +369,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pintarTabla();
             dibujarGrafico(resResumen.resumenIntercambios || []);
         } catch (error) {
+            if (redirigirSiSesionCaducada(error)) return;
             mostrarMensaje(error.message, true);
         }
     }
@@ -140,14 +378,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         tabla.innerHTML = '';
 
         if (contador) {
+            const total = intercambios.length;
             contador.textContent =
-                `${intercambios.length} intercambios registrados`;
+                `${total} ${total === 1 ? 'intercambio registrado' : 'intercambios registrados'}`;
         }
 
         if (intercambios.length === 0) {
             tabla.innerHTML = `
                 <tr>
-                    <td colspan="6" class="text-center text-muted py-4">
+                    <td colspan="9" class="text-center text-muted py-4">
                         No hay intercambios registrados.
                     </td>
                 </tr>
@@ -157,11 +396,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         intercambios.forEach((intercambio) => {
             const fila = document.createElement('tr');
+            const esAutor = normalizarId(intercambio.creadoPor) === miId;
+            const puedeGestionar = esAdmin || esAutor;
 
             const valores = [
                 intercambio.titulo,
                 intercambio.email,
                 intercambio.fecha,
+                intercambio.idioma,
+                intercambio.nivel,
                 intercambio.descripcion,
                 intercambio.tipo
             ];
@@ -172,28 +415,106 @@ document.addEventListener('DOMContentLoaded', async () => {
                 fila.appendChild(celda);
             });
 
+            const celdaEstado = document.createElement('td');
+            const badgeEstado = document.createElement('span');
+            badgeEstado.className = `badge text-capitalize ${CLASE_ESTADO[intercambio.estado] ?? 'text-bg-secondary'}`;
+            badgeEstado.textContent = intercambio.estado || '-';
+            celdaEstado.appendChild(badgeEstado);
+
+            if (intercambio.estado === 'rechazado' && intercambio.motivoRechazo) {
+                const motivoEl = document.createElement('div');
+                motivoEl.className = 'small text-danger mt-1';
+                motivoEl.textContent = intercambio.motivoRechazo;
+                celdaEstado.appendChild(motivoEl);
+            }
+            fila.appendChild(celdaEstado);
+
             const acciones = document.createElement('td');
-            const boton = document.createElement('button');
-            const puedeEliminar =
-                usuario?.rol === 'admin' ||
-                intercambio.creadoPor === usuario?.id;
+            const grupo = document.createElement('div');
+            grupo.className = 'd-flex flex-wrap gap-1';
 
-            boton.textContent = 'Eliminar';
-            boton.className = 'btn btn-sm btn-danger';
-            boton.disabled = !puedeEliminar;
-
-            if (!puedeEliminar) {
-                boton.title = 'Solo el autor o un administrador puede eliminar';
+            const btnEditar = document.createElement('button');
+            btnEditar.type = 'button';
+            btnEditar.textContent = 'Editar';
+            btnEditar.className = 'btn btn-sm btn-outline-primary';
+            btnEditar.disabled = !puedeGestionar;
+            if (!puedeGestionar) {
+                btnEditar.title = 'Solo el autor o un administrador puede editar';
             } else {
-                boton.addEventListener('click', () => {
-                    eliminarIntercambio(intercambio.id);
-                });
+                btnEditar.addEventListener('click', () => abrirEdicion(intercambio));
+            }
+            grupo.appendChild(btnEditar);
+
+            if (esAdmin && intercambio.estado !== 'aceptado') {
+                const btnAceptar = document.createElement('button');
+                btnAceptar.type = 'button';
+                btnAceptar.textContent = 'Aceptar';
+                btnAceptar.className = 'btn btn-sm btn-success';
+                btnAceptar.addEventListener('click', () => aceptarIntercambio(intercambio.id));
+                grupo.appendChild(btnAceptar);
             }
 
-            acciones.appendChild(boton);
+            if (esAdmin && intercambio.estado !== 'rechazado') {
+                const btnRechazar = document.createElement('button');
+                btnRechazar.type = 'button';
+                btnRechazar.textContent = 'Rechazar';
+                btnRechazar.className = 'btn btn-sm btn-warning';
+                btnRechazar.addEventListener('click', () => abrirRechazo(intercambio.id));
+                grupo.appendChild(btnRechazar);
+            }
+
+            const btnEliminar = document.createElement('button');
+            btnEliminar.type = 'button';
+            btnEliminar.textContent = 'Eliminar';
+            btnEliminar.className = 'btn btn-sm btn-danger';
+            btnEliminar.disabled = !puedeGestionar;
+
+            if (!puedeGestionar) {
+                btnEliminar.title = 'Solo el autor o un administrador puede eliminar';
+            } else {
+                btnEliminar.addEventListener('click', () => eliminarIntercambio(intercambio.id));
+            }
+            grupo.appendChild(btnEliminar);
+
+            acciones.appendChild(grupo);
             fila.appendChild(acciones);
             tabla.appendChild(fila);
         });
+    }
+
+    function abrirEdicion(intercambio) {
+        intercambioEnEdicion = intercambio;
+        limpiarMensaje(mensajeEditar);
+
+        document.getElementById('editId').value = intercambio.id;
+        document.getElementById('editTitulo').value = intercambio.titulo ?? '';
+        document.getElementById('editEmail').value = intercambio.email ?? '';
+        document.getElementById('editFecha').value = intercambio.fecha ?? '';
+        seleccionarIdioma(document.getElementById('editIdioma'), intercambio.idioma);
+        document.getElementById('editNivel').value = String(intercambio.nivel ?? '').toUpperCase();
+        document.getElementById('editDescripcion').value = intercambio.descripcion ?? '';
+        document.getElementById('editTipo').value = intercambio.tipo ?? 'Ofrezco idioma';
+
+        abrirModal(modalEditarEl);
+    }
+
+    function abrirRechazo(id) {
+        idPendienteRechazo = id;
+        limpiarMensaje(mensajeRechazar);
+        if (inputRechazoMotivo) inputRechazoMotivo.value = '';
+        abrirModal(modalRechazarEl);
+    }
+
+    async function aceptarIntercambio(id) {
+        try {
+            await graphqlRequest(OPERACIONES.aceptar, { id });
+            mostrarMensaje('Intercambio aceptado correctamente.', false);
+            await cargarIntercambios();
+        } catch (error) {
+            if (!redirigirSiSesionCaducada(error)) {
+                mostrarMensaje(error.message, true);
+            }
+        }
     }
 
     async function eliminarIntercambio(id) {
@@ -206,7 +527,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             mostrarMensaje('Intercambio eliminado correctamente.', false);
             await cargarIntercambios();
         } catch (error) {
-            mostrarMensaje(error.message, true);
+            if (!redirigirSiSesionCaducada(error)) {
+                mostrarMensaje(error.message, true);
+            }
         }
     }
 
@@ -318,23 +641,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    function mostrarMensaje(texto, esError) {
-        if (!mensaje) return;
+    function conectarTiempoReal() {
+        // Los deltas de eventos.js omiten email y motivoRechazo; se recarga la consulta
+        // (con la caché ya invalidada en realtime.js) para mantener tabla y gráfico al día.
+        const recargar = () => {
+            cargarIntercambios();
+        };
 
-        mensaje.textContent = texto;
-        mensaje.className = esError
-            ? 'alert alert-danger mt-3'
-            : 'alert alert-success mt-3';
-    }
-
-    function obtenerFechaActual() {
-        const hoy = new Date();
-        const anio = hoy.getFullYear();
-        const mes = String(hoy.getMonth() + 1).padStart(2, '0');
-        const dia = String(hoy.getDate()).padStart(2, '0');
-
-        return `${anio}-${mes}-${dia}`;
+        iniciarTiempoReal({
+            onReconexion: recargar,
+            manejadores: {
+                'intercambio:creado': recargar,
+                'intercambio:actualizado': recargar,
+                'intercambio:borrado': recargar
+            }
+        });
     }
 
     await cargarIntercambios();
+    conectarTiempoReal();
 });

@@ -66,7 +66,7 @@
         <div class="row g-4">
 
             <!-- ===== 01 · FORMULARIO DE ALTA ===== -->
-            <section class="col-lg-5">
+            <section class="col-lg-4">
                 <div class="card shadow-sm h-100">
                     <div class="card-header bg-white py-3">
                         <h2 class="h5 mb-1"><span
@@ -80,9 +80,9 @@
                             <!-- Título -->
                             <div class="mb-3">
                                 <label for="titulo" class="form-label fw-semibold">Título</label>
-                                <input type="text" id="titulo" class="form-control" maxlength="80"
+                                <input type="text" id="titulo" class="form-control" minlength="3" maxlength="100"
                                     placeholder="Ej.: Conversación en inglés" required>
-                                <div class="invalid-feedback">El título es obligatorio (mínimo 3 caracteres).</div>
+                                <div class="invalid-feedback">El título es obligatorio (entre 3 y 100 caracteres).</div>
                             </div>
 
                             <!-- Email -->
@@ -138,9 +138,9 @@
                             <!-- Descripción -->
                             <div class="mb-3">
                                 <label for="descripcion" class="form-label fw-semibold">Descripción</label>
-                                <textarea id="descripcion" class="form-control" rows="3" maxlength="300"
+                                <textarea id="descripcion" class="form-control" rows="3" minlength="10" maxlength="500"
                                     placeholder="Ej.: Practico inglés a cambio de español" required></textarea>
-                                <div class="invalid-feedback">La descripción es obligatoria (mínimo 10 caracteres).
+                                <div class="invalid-feedback">La descripción es obligatoria (entre 10 y 500 caracteres).
                                 </div>
                             </div>
 
@@ -166,23 +166,26 @@
             </section>
 
             <!-- ===== 02 · TABLA DE INTERCAMBIOS ===== -->
-            <section class="col-lg-7">
+            <section class="col-lg-8">
                 <div class="card shadow-sm h-100">
                     <div class="card-header bg-white py-3">
                         <h2 class="h5 mb-1"><span
-                                class="badge rounded-pill text-bg-light text-primary me-2">02</span>Consulta y Borrado
-                            de Intercambios</h2>
+                                class="badge rounded-pill text-bg-light text-primary me-2">02</span>Consulta, Edición y
+                            Moderación</h2>
                         <p class="small text-muted mb-0" id="contadorIntercambios">0 intercambios registrados</p>
                     </div>
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-sm table-hover align-middle mb-0">
                             <thead class="table-light small text-uppercase">
                                 <tr>
                                     <th scope="col">Título</th>
                                     <th scope="col">Email</th>
                                     <th scope="col">Fecha</th>
+                                    <th scope="col">Idioma</th>
+                                    <th scope="col">Nivel</th>
                                     <th scope="col">Descripción</th>
                                     <th scope="col">Tipo</th>
+                                    <th scope="col">Estado</th>
                                     <th scope="col">Acciones</th>
                                 </tr>
                             </thead>
@@ -200,8 +203,8 @@
                         <h2 class="h5 mb-1"><span
                                 class="badge rounded-pill text-bg-light text-primary me-2">03</span>Gráfico de
                             Intercambios</h2>
-                        <p class="small text-muted mb-0">Número de intercambios por idioma, separando ofertas y
-                            peticiones.</p>
+                        <p class="small text-muted mb-0">Número de intercambios aceptados por idioma, separando ofertas
+                            y peticiones.</p>
                     </div>
                     <div class="card-body text-center">
                         <canvas id="graficoIntercambios" width="900" height="320" class="mw-100"
@@ -213,8 +216,111 @@
         </div>
     </main>
 
-    <!-- Bootstrap JS (para que el menú funcione en móvil) -->
+    <!-- ===== MODAL DE EDICIÓN (autor / admin) ===== -->
+    <div class="modal fade" id="modalEditarIntercambio" tabindex="-1" aria-labelledby="tituloModalEditar"
+        aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form id="formEditarIntercambio" class="modal-content" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title h5 mb-0" id="tituloModalEditar">Editar intercambio</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="editId">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="editTitulo" class="form-label fw-semibold">Título</label>
+                            <input type="text" id="editTitulo" class="form-control" minlength="3" maxlength="100"
+                                required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="editEmail" class="form-label fw-semibold">Email</label>
+                            <input type="email" id="editEmail" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="editFecha" class="form-label fw-semibold">Fecha</label>
+                            <input type="date" id="editFecha" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="editIdioma" class="form-label fw-semibold">Idioma</label>
+                            <select id="editIdioma" class="form-select" required>
+                                <option value="">Elige idioma</option>
+                                <option>Español</option>
+                                <option>Catalán</option>
+                                <option>Inglés</option>
+                                <option>Francés</option>
+                                <option>Alemán</option>
+                                <option>Italiano</option>
+                                <option>Portugués</option>
+                                <option>Chino</option>
+                                <option>Japonés</option>
+                                <option>Árabe</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="editNivel" class="form-label fw-semibold">Nivel</label>
+                            <select id="editNivel" class="form-select" required>
+                                <option value="">Elige nivel</option>
+                                <option>A1</option>
+                                <option>A2</option>
+                                <option>B1</option>
+                                <option>B2</option>
+                                <option>C1</option>
+                                <option>C2</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label for="editDescripcion" class="form-label fw-semibold">Descripción</label>
+                            <textarea id="editDescripcion" class="form-control" rows="3" minlength="10" maxlength="500"
+                                required></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="editTipo" class="form-label fw-semibold">Tipo</label>
+                            <select id="editTipo" class="form-select" required>
+                                <option value="Ofrezco idioma">Ofrezco idioma</option>
+                                <option value="Busco idioma">Busco idioma</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="mensajeEditar" role="alert" aria-live="polite"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" id="btnGuardarEdicion" class="btn btn-primary fw-semibold">Guardar
+                        cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== MODAL DE RECHAZO (solo admin) ===== -->
+    <div class="modal fade" id="modalRechazarIntercambio" tabindex="-1" aria-labelledby="tituloModalRechazar"
+        aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="formRechazarIntercambio" class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 mb-0" id="tituloModalRechazar">Rechazar intercambio</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Puedes indicar un motivo opcional para el autor.</p>
+                    <label for="rechazoMotivo" class="form-label fw-semibold">Motivo del rechazo</label>
+                    <textarea id="rechazoMotivo" class="form-control" rows="3" maxlength="300"
+                        placeholder="Ej.: Falta indicar el horario disponible"></textarea>
+                    <div id="mensajeRechazar" role="alert" aria-live="polite"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" id="btnConfirmarRechazo" class="btn btn-danger fw-semibold">Rechazar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS (modales y menú responsive) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Cliente Socket.io servido por Express -->
+    <script src="/socket.io/socket.io.js"></script>
     <!-- Lógica de la página -->
     <script type="module" src="js/int_3_intercambios.js"></script>
 </body>

@@ -11,17 +11,20 @@
  * Las salas las crea la Persona 5 en socketManager.js.
  */
 
+/** Normaliza un ID a cadena en minúsculas sin espacios. */
+const normalizarId = id => String(id).trim().toLowerCase();
+
 /** Nombres de las salas. Tienen que coincidir con los de socketManager.js. */
 export const SALAS = {
     publica: 'intercambios',
     admin: 'admin',
-    usuario: id => `usuario:${id}`
+    usuario: id => `usuario:${normalizarId(id)}`
 };
 
 /** Datos mínimos de un intercambio para pintarlo (sin email ni datos de moderación; incluye creadoPor para filtros y permisos en vivo). */
 function datosMinimos(intercambio) {
     return {
-        id: String(intercambio._id),
+        id: normalizarId(intercambio._id),
         titulo: intercambio.titulo,
         idioma: intercambio.idioma,
         nivel: intercambio.nivel,
@@ -29,13 +32,17 @@ function datosMinimos(intercambio) {
         fecha: intercambio.fecha,
         descripcion: intercambio.descripcion,
         estado: intercambio.estado,
-        creadoPor: intercambio.creadoPor ? String(intercambio.creadoPor) : null
+        creadoPor: intercambio.creadoPor ? normalizarId(intercambio.creadoPor) : null
     };
 }
 
 /** Salas que siempre pueden ver un intercambio: los admins y su autor. */
 function salasPrivadas(intercambio) {
-    return [SALAS.admin, SALAS.usuario(intercambio.creadoPor)];
+    const salas = [SALAS.admin];
+    if (intercambio.creadoPor) {
+        salas.push(SALAS.usuario(intercambio.creadoPor));
+    }
+    return salas;
 }
 
 /**
@@ -71,14 +78,14 @@ export function emitirBorrado(context, intercambio) {
     if (!context.io) return;
     const salas = salasPrivadas(intercambio);
     if (intercambio.estado === 'aceptado') salas.push(SALAS.publica);
-    context.io.to(salas).emit('intercambio:borrado', { id: String(intercambio._id) });
+    context.io.to(salas).emit('intercambio:borrado', { id: normalizarId(intercambio._id) });
 }
 
 /** La selección es privada: solo se avisa al propio usuario. */
 export function emitirSeleccion(context, usuarioId, evento, intercambio) {
-    if (!context.io) return;
+    if (!context.io || !usuarioId) return;
     const carga = evento === 'seleccion:borrada'
-        ? { id: String(intercambio) }
+        ? { id: normalizarId(intercambio) }
         : datosMinimos(intercambio);
     context.io.to(SALAS.usuario(usuarioId)).emit(evento, carga);
 }

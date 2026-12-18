@@ -1,10 +1,12 @@
 import bcrypt from 'bcrypt';
-import { GraphQLID, GraphQLNonNull, GraphQLObjectType, GraphQLString } from 'graphql';
+import { GraphQLError, GraphQLID, GraphQLNonNull, GraphQLObjectType, GraphQLString } from 'graphql';
 import Usuario from '../models/usuario.js';
 import { generarToken } from './auth.js';
 
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 8;
+
+const errorGraphQL = (mensaje, code) => new GraphQLError(mensaje, { extensions: { code } });
 
 export const UsuarioType = new GraphQLObjectType({
     name: 'Usuario',
@@ -35,32 +37,34 @@ export const userMutations = {
         type: new GraphQLNonNull(AuthPayloadType),
         args: { nombre: texto, email: texto, password: texto, idiomaNativo: texto },
         resolve: async (_, { nombre, email, password, idiomaNativo }) => {
+            const nombreLimpio = nombre.trim();
+            const idiomaLimpio = idiomaNativo.trim();
             const emailNormalizado = normalizarEmail(email);
 
-            if (!nombre.trim()) {
-                throw new Error('El nombre es obligatorio');
+            if (!nombreLimpio) {
+                throw errorGraphQL('El nombre es obligatorio', 'BAD_USER_INPUT');
             }
-            if (!idiomaNativo.trim()) {
-                throw new Error('El idioma nativo es obligatorio');
+            if (!idiomaLimpio) {
+                throw errorGraphQL('El idioma nativo es obligatorio', 'BAD_USER_INPUT');
             }
             if (!REGEX_EMAIL.test(emailNormalizado)) {
-                throw new Error('El email no es válido');
+                throw errorGraphQL('El email no es válido', 'BAD_USER_INPUT');
             }
-            if (password.length < MIN_PASSWORD) {
-                throw new Error(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`);
+            if (!password.trim() || password.length < MIN_PASSWORD) {
+                throw errorGraphQL(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`, 'BAD_USER_INPUT');
             }
 
             try {
                 const usuario = await Usuario.create({
-                    nombre,
+                    nombre: nombreLimpio,
                     email: emailNormalizado,
                     password: await bcrypt.hash(password, 10),
-                    idiomaNativo
+                    idiomaNativo: idiomaLimpio
                 });
                 return { token: generarToken(usuario), usuario };
             } catch (error) {
-                if (error.code === 11000) {
-                    throw new Error('Ya existe un usuario con ese email');
+                if (error?.code === 11000) {
+                    throw errorGraphQL('Ya existe un usuario con ese email', 'CONFLICT');
                 }
                 throw error;
             }
@@ -73,7 +77,7 @@ export const userMutations = {
             const usuario = await Usuario.findOne({ email: normalizarEmail(email) });
 
             if (!usuario || !(await bcrypt.compare(password, usuario.password))) {
-                throw new Error('Credenciales incorrectas');
+                throw errorGraphQL('Credenciales incorrectas', 'UNAUTHENTICATED');
             }
 
             return { token: generarToken(usuario), usuario };

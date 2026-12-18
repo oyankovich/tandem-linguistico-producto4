@@ -19,6 +19,7 @@ import {
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import Usuario from '../models/usuario.js';
+import Intercambio from '../models/intercambio.js';
 import Seleccionado from '../models/seleccionado.js';
 import { UsuarioType } from './userMutations.js';
 import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
@@ -130,9 +131,10 @@ export const usuariosMutation = {
             idiomaNativo: { type: GraphQLString }
         },
         async resolve(_, args, context) {
+            const idObjetivo = String(args.id).trim().toLowerCase();
             // El admin puede editar a cualquiera; un usuario normal, solo a sí mismo
-            requiereDuenoOAdmin(context, args.id);
-            const usuario = await buscarOFallar(args.id);
+            requiereDuenoOAdmin(context, idObjetivo);
+            const usuario = await buscarOFallar(idObjetivo);
 
             if (args.nombre !== undefined && args.nombre !== null) {
                 if (!args.nombre.trim()) error('El nombre no puede estar vacío', 'BAD_USER_INPUT');
@@ -150,7 +152,7 @@ export const usuariosMutation = {
             }
 
             if (args.password !== undefined && args.password !== null) {
-                if (args.password.length < MIN_PASSWORD) {
+                if (!args.password.trim() || args.password.length < MIN_PASSWORD) {
                     error(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`, 'BAD_USER_INPUT');
                 }
                 usuario.password = await bcrypt.hash(args.password, 10);
@@ -179,16 +181,22 @@ export const usuariosMutation = {
         },
         async resolve(_, args, context) {
             const admin = requiereAdmin(context);
+            const idObjetivo = String(args.id).trim().toLowerCase();
+            const idAdmin = String(admin.id).trim().toLowerCase();
 
             if (!ROLES.includes(args.rol)) {
                 error(`El rol debe ser uno de: ${ROLES.join(', ')}`, 'BAD_USER_INPUT');
             }
             // Así el admin no puede quitarse el rol a sí mismo y quedarse sin acceso
-            if (args.id === admin.id) {
+            if (idObjetivo === idAdmin) {
                 error('No puedes cambiar tu propio rol', 'FORBIDDEN');
             }
 
-            const usuario = await buscarOFallar(args.id);
+            const usuario = await buscarOFallar(idObjetivo);
+            if (String(usuario._id).toLowerCase() === idAdmin) {
+                error('No puedes cambiar tu propio rol', 'FORBIDDEN');
+            }
+
             usuario.rol = args.rol;
             await usuario.save();
             return usuario;
@@ -200,14 +208,30 @@ export const usuariosMutation = {
         args: { id: { type: new GraphQLNonNull(GraphQLID) } },
         async resolve(_, args, context) {
             const admin = requiereAdmin(context);
+            const idObjetivo = String(args.id).trim().toLowerCase();
+            const idAdmin = String(admin.id).trim().toLowerCase();
 
-            if (args.id === admin.id) {
+            if (idObjetivo === idAdmin) {
                 error('No puedes eliminar tu propio usuario', 'FORBIDDEN');
             }
 
-            const usuario = await buscarOFallar(args.id);
+            const usuario = await buscarOFallar(idObjetivo);
+            const idUsuario = String(usuario._id).toLowerCase();
+            if (idUsuario === idAdmin) {
+                error('No puedes eliminar tu propio usuario', 'FORBIDDEN');
+            }
+
+            // Limpia los intercambios del usuario y cualquier selección que apunte a ellos
+            const intercambiosDelUsuario = await Intercambio.find({ creadoPor: idUsuario }).select('_id').lean();
+            const idsIntercambios = intercambiosDelUsuario.map(i => i._id);
+
+            if (idsIntercambios.length > 0) {
+                await Seleccionado.deleteMany({ intercambio: { $in: idsIntercambios } });
+                await Intercambio.deleteMany({ _id: { $in: idsIntercambios } });
+            }
+
+            await Seleccionado.deleteMany({ usuarioId: idUsuario });
             await usuario.deleteOne();
-            await Seleccionado.deleteMany({ usuarioId: String(usuario._id) });
             return 'Usuario eliminado correctamente';
         }
     }

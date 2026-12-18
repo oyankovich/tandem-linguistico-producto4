@@ -102,6 +102,11 @@ function error(mensaje, codigo) {
     throw new GraphQLError(mensaje, { extensions: { code: codigo } });
 }
 
+/** Normaliza un ID a cadena en minúsculas sin espacios. */
+function normalizarId(id) {
+    return String(id ?? '').trim().toLowerCase();
+}
+
 /** Comprueba que el id tiene formato válido de MongoDB. */
 function comprobarId(id) {
     if (!mongoose.isValidObjectId(id)) {
@@ -116,6 +121,18 @@ function escaparRegex(texto) {
 
 function esAdmin(usuario) {
     return usuario.rol === 'admin';
+}
+
+/**
+ * Quita el intercambio de las selecciones de otros usuarios cuando deja de ser público.
+ * Se conserva la selección del autor porque sigue pudiendo verlo.
+ */
+async function limpiarSeleccionesAjenas(intercambio) {
+    const filtro = { intercambio: intercambio._id };
+    if (intercambio.creadoPor) {
+        filtro.usuarioId = { $ne: normalizarId(intercambio.creadoPor) };
+    }
+    await Seleccionado.deleteMany(filtro);
 }
 
 /**
@@ -138,8 +155,9 @@ async function guardar(documento) {
 
 /** Busca un intercambio por id o lanza NOT_FOUND. */
 async function buscarOFallar(id) {
-    comprobarId(id);
-    const intercambio = await Intercambio.findById(id);
+    const idLimpio = normalizarId(id);
+    comprobarId(idLimpio);
+    const intercambio = await Intercambio.findById(idLimpio);
     if (!intercambio) {
         error('Intercambio no encontrado', 'NOT_FOUND');
     }
@@ -162,6 +180,9 @@ async function moderar(context, id, nuevoEstado, motivo) {
     intercambio.motivoRechazo = nuevoEstado === 'rechazado' ? (motivo?.trim() || null) : null;
 
     await guardar(intercambio);
+    if (nuevoEstado === 'rechazado') {
+        await limpiarSeleccionesAjenas(intercambio);
+    }
     emitirIntercambio(context, 'intercambio:actualizado', intercambio, estabaAceptado);
     return intercambio;
 }
@@ -211,8 +232,12 @@ export const intercambiosQuery = {
                 if (args.estado && args.estado !== 'aceptado') {
                     error('Solo el administrador puede filtrar por pendiente o rechazado', 'FORBIDDEN');
                 }
-                // Un usuario normal ve los aceptados de todos y los suyos
-                filtro.$and = [{ $or: [{ estado: 'aceptado' }, { creadoPor: usuario.id }] }];
+                if (args.estado === 'aceptado') {
+                    filtro.estado = 'aceptado';
+                } else {
+                    // Un usuario normal ve los aceptados de todos y los suyos
+                    filtro.$and = [{ $or: [{ estado: 'aceptado' }, { creadoPor: usuario.id }] }];
+                }
             }
 
             if (args.limite < 1 || args.limite > LIMITE_MAXIMO) {
@@ -236,13 +261,17 @@ export const intercambiosQuery = {
         args: { id: { type: new GraphQLNonNull(GraphQLID) } },
         async resolve(_, args, context) {
             const usuario = requiereLogin(context);
-            comprobarId(args.id);
+            const idLimpio = normalizarId(args.id);
+            comprobarId(idLimpio);
 
-            const intercambio = await Intercambio.findById(args.id).lean();
-            const visible = intercambio && (
+            const intercambio = await Intercambio.findById(idLimpio).lean();
+            const visible = Boolean(intercambio) && (
                 esAdmin(usuario)
                 || intercambio.estado === 'aceptado'
-                || intercambio.creadoPor === usuario.id
+                || (
+                    Boolean(intercambio.creadoPor)
+                    && normalizarId(intercambio.creadoPor) === normalizarId(usuario.id)
+                )
             );
 
             if (!visible) {
@@ -350,6 +379,9 @@ export const intercambiosMutation = {
             }
 
             await guardar(intercambio);
+            if (estabaAceptado && intercambio.estado !== 'aceptado') {
+                await limpiarSeleccionesAjenas(intercambio);
+            }
             emitirIntercambio(context, 'intercambio:actualizado', intercambio, estabaAceptado);
             return intercambio;
         }
@@ -387,4 +419,3 @@ export const intercambiosMutation = {
         }
     }
 };
-
