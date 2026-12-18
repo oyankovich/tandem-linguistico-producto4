@@ -7,7 +7,7 @@ const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 8;
 
 
-const UsuarioType = new GraphQLObjectType({
+export const UsuarioType = new GraphQLObjectType({
     name: 'Usuario',
     fields: {
         id: { type: new GraphQLNonNull(GraphQLID) },

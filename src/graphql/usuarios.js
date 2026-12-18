@@ -1,0 +1,202 @@
+/**
+ * @file Módulo GraphQL de gestión de usuarios (Persona 3).
+ * @description Migración a Mongoose de las operaciones de usuarios del Producto 3
+ * (el registro y el login están en userMutations.js).
+ *
+ * Reglas de acceso:
+ * - El administrador puede ver, editar, cambiar el rol y eliminar a cualquier usuario.
+ * - Un usuario normal solo puede ver y editar su propia información.
+ */
+
+import {
+    GraphQLString,
+    GraphQLID,
+    GraphQLList,
+    GraphQLNonNull,
+    GraphQLError
+} from 'graphql';
+
+import bcrypt from 'bcrypt';
+import mongoose from 'mongoose';
+import Usuario from '../models/usuario.js';
+import { UsuarioType } from './userMutations.js';
+import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
+
+const ROLES = ['admin', 'usuario'];
+const MIN_PASSWORD = 8;
+const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// ---------------------------------------------------------------------------
+// Funciones auxiliares
+// ---------------------------------------------------------------------------
+
+/** Lanza un error de GraphQL con un código. */
+function error(mensaje, codigo) {
+    throw new GraphQLError(mensaje, { extensions: { code: codigo } });
+}
+
+/** Comprueba que el id tiene formato válido de MongoDB. */
+function comprobarId(id) {
+    if (!mongoose.isValidObjectId(id)) {
+        error('ID de usuario no válido', 'BAD_USER_INPUT');
+    }
+}
+
+/** Busca un usuario por id o lanza NOT_FOUND. */
+async function buscarOFallar(id) {
+    comprobarId(id);
+    const usuario = await Usuario.findById(id);
+    if (!usuario) {
+        error('Usuario no encontrado', 'NOT_FOUND');
+    }
+    return usuario;
+}
+
+/**
+ * Crea el administrador inicial si no hay ninguno, para poder hacer las pruebas.
+ * El email y la contraseña se leen del .env (ADMIN_EMAIL y ADMIN_PASSWORD),
+ * así no se suben a GitHub.
+ */
+async function crearUsuarioAdmin() {
+    const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+        console.log('No se crea el admin inicial: faltan ADMIN_EMAIL o ADMIN_PASSWORD en el .env');
+        return;
+    }
+
+    if (await Usuario.exists({ rol: 'admin' })) {
+        return;
+    }
+
+    await Usuario.create({
+        nombre: 'Admin',
+        email: ADMIN_EMAIL,
+        password: await bcrypt.hash(ADMIN_PASSWORD, 10),
+        rol: 'admin'
+    });
+    console.log('Usuario administrador inicial creado');
+}
+
+// Cuando Mongoose se conecta a la base de datos, se comprueba si hay admin
+mongoose.connection.once('open', () => {
+    crearUsuarioAdmin().catch(err => console.error('Error al crear el admin:', err.message));
+});
+
+// ---------------------------------------------------------------------------
+// Consultas
+// ---------------------------------------------------------------------------
+
+export const usuariosQuery = {
+
+    usuarios: {
+        type: new GraphQLList(UsuarioType),
+        async resolve(_, args, context) {
+            requiereAdmin(context);
+
+            // Sin la contraseña. lean() no crea el campo id, por eso se añade a mano
+            const usuarios = await Usuario.find({}, '-password').sort({ nombre: 1 }).lean();
+            return usuarios.map(u => ({ ...u, id: String(u._id) }));
+        }
+    },
+
+    miPerfil: {
+        type: UsuarioType,
+        async resolve(_, args, context) {
+            const usuario = requiereLogin(context);
+            return buscarOFallar(usuario.id);
+        }
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Mutaciones
+// ---------------------------------------------------------------------------
+
+export const usuariosMutation = {
+
+    actualizarUsuario: {
+        type: UsuarioType,
+        args: {
+            id: { type: new GraphQLNonNull(GraphQLID) },
+            nombre: { type: GraphQLString },
+            email: { type: GraphQLString },
+            password: { type: GraphQLString }
+        },
+        async resolve(_, args, context) {
+            // El admin puede editar a cualquiera; un usuario normal, solo a sí mismo
+            requiereDuenoOAdmin(context, args.id);
+            const usuario = await buscarOFallar(args.id);
+
+            if (args.nombre !== undefined && args.nombre !== null) {
+                if (!args.nombre.trim()) error('El nombre no puede estar vacío', 'BAD_USER_INPUT');
+                usuario.nombre = args.nombre;
+            }
+
+            if (args.email !== undefined && args.email !== null) {
+                if (!REGEX_EMAIL.test(args.email.trim())) error('El email no es válido', 'BAD_USER_INPUT');
+                usuario.email = args.email;
+            }
+
+            if (args.password !== undefined && args.password !== null) {
+                if (args.password.length < MIN_PASSWORD) {
+                    error(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`, 'BAD_USER_INPUT');
+                }
+                usuario.password = await bcrypt.hash(args.password, 10);
+            }
+
+            if (!usuario.isModified()) {
+                error('No has indicado ningún dato para modificar', 'BAD_USER_INPUT');
+            }
+
+            try {
+                await usuario.save();
+            } catch (err) {
+                // 11000 = email repetido (el campo es unique en el modelo)
+                if (err.code === 11000) error('Ya existe un usuario con ese email', 'BAD_USER_INPUT');
+                throw err;
+            }
+            return usuario;
+        }
+    },
+
+    cambiarRolUsuario: {
+        type: UsuarioType,
+        args: {
+            id: { type: new GraphQLNonNull(GraphQLID) },
+            rol: { type: new GraphQLNonNull(GraphQLString) }
+        },
+        async resolve(_, args, context) {
+            const admin = requiereAdmin(context);
+
+            if (!ROLES.includes(args.rol)) {
+                error(`El rol debe ser uno de: ${ROLES.join(', ')}`, 'BAD_USER_INPUT');
+            }
+            // Así el admin no puede quitarse el rol a sí mismo y quedarse sin acceso
+            if (args.id === admin.id) {
+                error('No puedes cambiar tu propio rol', 'FORBIDDEN');
+            }
+
+            const usuario = await buscarOFallar(args.id);
+            usuario.rol = args.rol;
+            await usuario.save();
+            return usuario;
+        }
+    },
+
+    eliminarUsuario: {
+        type: GraphQLString,
+        args: { id: { type: new GraphQLNonNull(GraphQLID) } },
+        async resolve(_, args, context) {
+            const admin = requiereAdmin(context);
+
+            if (args.id === admin.id) {
+                error('No puedes eliminar tu propio usuario', 'FORBIDDEN');
+            }
+
+            const usuario = await buscarOFallar(args.id);
+            await usuario.deleteOne();
+            return 'Usuario eliminado correctamente';
+        }
+    }
+};
