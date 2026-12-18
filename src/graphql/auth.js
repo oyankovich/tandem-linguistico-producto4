@@ -11,7 +11,7 @@ export function generarToken(usuario) {
         {
             id: usuario._id.toString(),
             email: usuario.email,
-            rol: usuario.rol || 'particular'
+            rol: usuario.rol || 'usuario'
         },
         JWT_SECRET,
         { expiresIn: '1h' }

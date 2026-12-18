@@ -4,10 +4,10 @@ const { Schema } = mongoose
 
 const userSchema = new Schema({
     nombre: {
-        type: String, 
+        type: String,
         required: true,
         trim: true
-    }, 
+    },
     email: {
         type: String,
         required: true,
@@ -23,9 +23,9 @@ const userSchema = new Schema({
         type: String,
         enum: [
             'admin',
-            'particular'
+            'usuario'
         ],
-        default: 'particular'
+        default: 'usuario'
     }
 }, {
     timestamps: true,
