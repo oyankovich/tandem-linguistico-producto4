@@ -22,7 +22,7 @@ import Usuario from '../models/usuario.js';
 import { UsuarioType } from './userMutations.js';
 import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
 
-const ROLES = ['admin', 'particular'];
+const ROLES = ['admin', 'usuario'];
 const MIN_PASSWORD = 8;
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
