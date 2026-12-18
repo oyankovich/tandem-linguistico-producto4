@@ -1,28 +1,70 @@
 import { graphqlRequest } from './graphql.js';
-import { obtenerUsuarioActivo } from './almacenaje.js';
+import { obtenerUsuarioActivo, obtenerSesionActiva, cerrarSesion } from './almacenaje.js';
 
-// Pendiente de conectar con los nombres reales del schema GraphQL.
 const OPERACIONES = {
-    listar: null,
-    crear: null,
-    eliminar: null
+    listar: `
+        query ListarIntercambios {
+            intercambios(orden: FECHA_ASC) {
+                id titulo email fecha idioma nivel descripcion tipo estado creadoPor
+            }
+        }
+    `,
+    resumen: `
+        query ResumenIntercambios {
+            resumenIntercambios {
+                idioma ofertas peticiones total
+            }
+        }
+    `,
+    crear: `
+        mutation CrearIntercambio(
+            $titulo: String!, $email: String, $fecha: String!,
+            $idioma: String!, $nivel: String!, $descripcion: String!, $tipo: String!
+        ) {
+            crearIntercambio(
+                titulo: $titulo, email: $email, fecha: $fecha,
+                idioma: $idioma, nivel: $nivel, descripcion: $descripcion, tipo: $tipo
+            ) {
+                id titulo estado
+            }
+        }
+    `,
+    eliminar: `
+        mutation BorrarIntercambio($id: ID!) {
+            borrarIntercambio(id: $id)
+        }
+    `
 };
 
 let intercambios = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
+    if (!obtenerSesionActiva()) {
+        window.location.href = 'login.html';
+        return;
+    }
+
     const formulario = document.getElementById('formIntercambio');
     const tabla = document.getElementById('tablaIntercambios');
     const mensaje = document.getElementById('mensaje');
     const contador = document.getElementById('contadorIntercambios');
-    const usuarioNav = document.getElementById('usuarioActivo');
+    const usuarioNav = document.getElementById('usuarioNav');
+    const botonGuardar = document.getElementById('btnGuardar');
+    const botonCerrarSesion = document.getElementById('btnCerrarSesion');
 
-    const usuario = await obtenerUsuarioActivo();
+    const usuario = obtenerUsuarioActivo();
 
     if (usuarioNav) {
         usuarioNav.textContent = usuario
             ? `👤 ${usuario.email}`
-            : 'No has iniciado sesión';
+            : 'Sesión iniciada';
+    }
+
+    if (botonCerrarSesion) {
+        botonCerrarSesion.addEventListener('click', () => {
+            cerrarSesion();
+            window.location.href = 'login.html';
+        });
     }
 
     if (!formulario || !tabla) return;
@@ -58,44 +100,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        if (!OPERACIONES.crear) {
-            mostrarMensaje(
-                'El formulario está preparado. Falta conectar la mutación de creación de GraphQL.',
-                true
-            );
-            return;
-        }
-
         try {
-            const resultado = await graphqlRequest(
-                OPERACIONES.crear,
-                { input: intercambio }
-            );
+            if (botonGuardar) botonGuardar.disabled = true;
 
-            mostrarMensaje('Intercambio creado correctamente.', false);
+            const resultado = await graphqlRequest(OPERACIONES.crear, intercambio);
+            const estado = resultado.crearIntercambio?.estado;
+            const aviso = estado === 'pendiente'
+                ? 'Intercambio creado correctamente (pendiente de aprobación).'
+                : 'Intercambio creado correctamente.';
+
+            mostrarMensaje(aviso, false);
             formulario.reset();
             formulario.classList.remove('was-validated');
 
             await cargarIntercambios();
-
         } catch (error) {
             mostrarMensaje(error.message, true);
+        } finally {
+            if (botonGuardar) botonGuardar.disabled = false;
         }
     });
 
     async function cargarIntercambios() {
-        if (!OPERACIONES.listar) {
-            pintarTabla();
-            return;
-        }
-
         try {
-            const resultado = await graphqlRequest(OPERACIONES.listar);
+            const [resLista, resResumen] = await Promise.all([
+                graphqlRequest(OPERACIONES.listar),
+                graphqlRequest(OPERACIONES.resumen)
+            ]);
 
-            intercambios = resultado.intercambios || [];
+            intercambios = resLista.intercambios || [];
             pintarTabla();
-            dibujarGrafico();
-
+            dibujarGrafico(resResumen.resumenIntercambios || []);
         } catch (error) {
             mostrarMensaje(error.message, true);
         }
@@ -117,7 +152,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </td>
                 </tr>
             `;
-            dibujarGrafico();
             return;
         }
 
@@ -140,133 +174,146 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const acciones = document.createElement('td');
             const boton = document.createElement('button');
+            const puedeEliminar =
+                usuario?.rol === 'admin' ||
+                intercambio.creadoPor === usuario?.id;
 
             boton.textContent = 'Eliminar';
             boton.className = 'btn btn-sm btn-danger';
+            boton.disabled = !puedeEliminar;
 
-            boton.addEventListener('click', () => {
-                eliminarIntercambio(intercambio.id);
-            });
+            if (!puedeEliminar) {
+                boton.title = 'Solo el autor o un administrador puede eliminar';
+            } else {
+                boton.addEventListener('click', () => {
+                    eliminarIntercambio(intercambio.id);
+                });
+            }
 
             acciones.appendChild(boton);
             fila.appendChild(acciones);
             tabla.appendChild(fila);
         });
-
-        dibujarGrafico();
     }
 
     async function eliminarIntercambio(id) {
-        if (!OPERACIONES.eliminar) {
-            mostrarMensaje(
-                'Falta conectar la mutación de eliminación de GraphQL.',
-                true
-            );
-            return;
-        }
-
         if (!confirm('¿Seguro que quieres eliminar este intercambio?')) {
             return;
         }
 
         try {
-            await graphqlRequest(
-                OPERACIONES.eliminar,
-                { id }
-            );
-
+            await graphqlRequest(OPERACIONES.eliminar, { id });
             mostrarMensaje('Intercambio eliminado correctamente.', false);
             await cargarIntercambios();
-
         } catch (error) {
             mostrarMensaje(error.message, true);
         }
     }
 
-    function dibujarGrafico() {
+    function dibujarGrafico(resumen = []) {
         const canvas = document.getElementById('graficoIntercambios');
-
         if (!canvas) return;
 
         const contexto = canvas.getContext('2d');
-        contexto.clearRect(0, 0, canvas.width, canvas.height);
+        const ancho = canvas.width;
+        const alto = canvas.height;
 
-        if (intercambios.length === 0) {
+        contexto.clearRect(0, 0, ancho, alto);
+
+        if (resumen.length === 0) {
             contexto.font = '18px Arial';
             contexto.textAlign = 'center';
             contexto.fillStyle = '#777';
             contexto.fillText(
-                'No hay datos para representar',
-                canvas.width / 2,
-                canvas.height / 2
+                'No hay intercambios aceptados para representar',
+                ancho / 2,
+                alto / 2
             );
             return;
         }
 
-        const resumen = {};
+        const margenIzq = 50;
+        const margenDer = 50;
+        const margenSup = 50;
+        const margenInf = 45;
+        const areaAncho = ancho - margenIzq - margenDer;
+        const areaAlto = alto - margenSup - margenInf;
+        const baseY = alto - margenInf;
 
-        intercambios.forEach((intercambio) => {
-            const idioma = intercambio.idioma || 'Sin idioma';
+        // Leyenda
+        contexto.font = '12px Arial';
+        contexto.textAlign = 'left';
+        contexto.fillStyle = '#0d6efd';
+        contexto.fillRect(ancho - 200, 14, 12, 12);
+        contexto.fillStyle = '#333';
+        contexto.fillText('Ofertas', ancho - 182, 24);
+        contexto.fillStyle = '#198754';
+        contexto.fillRect(ancho - 110, 14, 12, 12);
+        contexto.fillStyle = '#333';
+        contexto.fillText('Peticiones', ancho - 92, 24);
 
-            if (!resumen[idioma]) {
-                resumen[idioma] = {
-                    ofertas: 0,
-                    peticiones: 0
-                };
-            }
-
-            if (intercambio.tipo === 'Ofrezco idioma') {
-                resumen[idioma].ofertas++;
-            } else {
-                resumen[idioma].peticiones++;
-            }
-        });
-
-        const idiomas = Object.keys(resumen);
-        const anchoBarra = Math.min(
-            60,
-            (canvas.width - 100) / idiomas.length / 2
-        );
+        // Línea base
+        contexto.strokeStyle = '#dee2e6';
+        contexto.beginPath();
+        contexto.moveTo(margenIzq, baseY);
+        contexto.lineTo(ancho - margenDer, baseY);
+        contexto.stroke();
 
         const maximo = Math.max(
             1,
-            ...idiomas.map(idioma =>
-                resumen[idioma].ofertas +
-                resumen[idioma].peticiones
-            )
+            ...resumen.map((item) => Math.max(item.ofertas, item.peticiones))
         );
+        const escala = areaAlto / maximo;
+        const anchoGrupo = areaAncho / resumen.length;
+        const separacion = 6;
+        const anchoBarra = Math.min(48, Math.max(12, (anchoGrupo - 16) / 2));
 
-        const escala = (canvas.height - 100) / maximo;
+        resumen.forEach((item, indice) => {
+            const xInicio =
+                margenIzq +
+                indice * anchoGrupo +
+                (anchoGrupo - (anchoBarra * 2 + separacion)) / 2;
 
-        idiomas.forEach((idioma, indice) => {
-            const centro = 70 + indice * (canvas.width - 100) / idiomas.length;
+            const altoOfertas = item.ofertas * escala;
+            const altoPeticiones = item.peticiones * escala;
 
-            const ofertas = resumen[idioma].ofertas;
-            const peticiones = resumen[idioma].peticiones;
-
+            // Barra de ofertas
             contexto.fillStyle = '#0d6efd';
-            contexto.fillRect(
-                centro,
-                canvas.height - 50 - ofertas * escala,
-                anchoBarra,
-                ofertas * escala
-            );
+            contexto.fillRect(xInicio, baseY - altoOfertas, anchoBarra, altoOfertas);
 
+            // Barra de peticiones
             contexto.fillStyle = '#198754';
             contexto.fillRect(
-                centro + anchoBarra + 5,
-                canvas.height - 50 - peticiones * escala,
+                xInicio + anchoBarra + separacion,
+                baseY - altoPeticiones,
                 anchoBarra,
-                peticiones * escala
+                altoPeticiones
             );
 
+            // Cantidades sobre las barras
             contexto.fillStyle = '#333';
             contexto.font = '12px Arial';
             contexto.textAlign = 'center';
+            if (item.ofertas > 0) {
+                contexto.fillText(
+                    String(item.ofertas),
+                    xInicio + anchoBarra / 2,
+                    baseY - altoOfertas - 6
+                );
+            }
+            if (item.peticiones > 0) {
+                contexto.fillText(
+                    String(item.peticiones),
+                    xInicio + anchoBarra + separacion + anchoBarra / 2,
+                    baseY - altoPeticiones - 6
+                );
+            }
+
+            // Etiqueta de idioma
             contexto.fillText(
-                idioma,
-                centro + anchoBarra,
-                canvas.height - 25
+                item.idioma,
+                xInicio + anchoBarra + separacion / 2,
+                baseY + 20
             );
         });
     }

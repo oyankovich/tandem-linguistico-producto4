@@ -65,17 +65,21 @@ async function crearUsuarioAdmin() {
         return;
     }
 
-    if (await Usuario.exists({ rol: 'admin' })) {
+    const emailAdmin = ADMIN_EMAIL.trim().toLowerCase();
+    const existente = await Usuario.findOne({ email: emailAdmin });
+
+    if (existente) {
+        console.log(`El usuario ${emailAdmin} ya existe en la BD (rol: ${existente.rol})`);
         return;
     }
 
     await Usuario.create({
         nombre: 'Admin',
-        email: ADMIN_EMAIL,
+        email: emailAdmin,
         password: await bcrypt.hash(ADMIN_PASSWORD, 10),
         rol: 'admin'
     });
-    console.log('Usuario administrador inicial creado');
+    console.log(`Usuario administrador creado: ${emailAdmin}`);
 }
 
 // Cuando Mongoose se conecta a la base de datos, se comprueba si hay admin
