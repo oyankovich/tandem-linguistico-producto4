@@ -9,7 +9,8 @@
  * - El administrador ve todos y es el único que puede aceptarlos o rechazarlos.
  * - Solo el autor o el administrador pueden editar o borrar un intercambio.
  *
- * Tiempo real: al crear o modificar un intercambio se emite un evento con Socket.io.
+ * Tiempo real: al crear, modificar o borrar un intercambio se emite un evento
+ * con Socket.io a las salas que corresponden (ver eventos.js).
  */
 
 import {
@@ -27,6 +28,7 @@ import mongoose from 'mongoose';
 import Intercambio from '../models/intercambio.js';
 import Seleccionado from '../models/seleccionado.js';
 import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
+import { emitirIntercambio, emitirBorrado } from './eventos.js';
 
 /** Límite máximo de resultados por consulta. */
 const LIMITE_MAXIMO = 100;
@@ -144,13 +146,6 @@ async function buscarOFallar(id) {
     return intercambio;
 }
 
-/** Avisa a los clientes conectados por Socket.io. */
-function emitirEvento(context, nombre, intercambio) {
-    if (context.io) {
-        context.io.emit(nombre, intercambio.toJSON());
-    }
-}
-
 /** Acepta o rechaza un intercambio (solo administrador). */
 async function moderar(context, id, nuevoEstado, motivo) {
     const admin = requiereAdmin(context);
@@ -160,13 +155,14 @@ async function moderar(context, id, nuevoEstado, motivo) {
         error(`El intercambio ya está ${nuevoEstado}`, 'BAD_USER_INPUT');
     }
 
+    const estabaAceptado = intercambio.estado === 'aceptado';
     intercambio.estado = nuevoEstado;
     intercambio.moderadoPor = admin.id;
     intercambio.moderadoEn = new Date().toISOString();
     intercambio.motivoRechazo = nuevoEstado === 'rechazado' ? (motivo?.trim() || null) : null;
 
     await guardar(intercambio);
-    emitirEvento(context, 'intercambio:actualizado', intercambio);
+    emitirIntercambio(context, 'intercambio:actualizado', intercambio, estabaAceptado);
     return intercambio;
 }
 
@@ -315,7 +311,7 @@ export const intercambiosMutation = {
             });
 
             await guardar(nuevo);
-            emitirEvento(context, 'intercambio:creado', nuevo);
+            emitirIntercambio(context, 'intercambio:creado', nuevo);
             return nuevo;
         }
     },
@@ -345,6 +341,7 @@ export const intercambiosMutation = {
                 error('No has indicado ningún dato para modificar', 'BAD_USER_INPUT');
             }
 
+            const estabaAceptado = intercambio.estado === 'aceptado';
             intercambio.set(cambios);
 
             // Si lo edita su autor, vuelve a quedar pendiente de moderación
@@ -353,7 +350,7 @@ export const intercambiosMutation = {
             }
 
             await guardar(intercambio);
-            emitirEvento(context, 'intercambio:actualizado', intercambio);
+            emitirIntercambio(context, 'intercambio:actualizado', intercambio, estabaAceptado);
             return intercambio;
         }
     },
@@ -384,6 +381,8 @@ export const intercambiosMutation = {
             await intercambio.deleteOne();
             // También se quita de las selecciones de los usuarios
             await Seleccionado.deleteMany({ intercambio: intercambio._id });
+
+            emitirBorrado(context, intercambio);
             return 'Intercambio eliminado correctamente';
         }
     }

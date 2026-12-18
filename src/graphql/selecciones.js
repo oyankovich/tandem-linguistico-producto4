@@ -3,7 +3,8 @@
  * @description Migración a Mongoose de "Mi selección" del Producto 3.
  * Cada usuario solo ve y modifica su propia selección.
  *
- * Tiempo real: al seleccionar un intercambio se emite el evento "intercambio:seleccionado".
+ * Tiempo real: al guardar o quitar un intercambio de la selección se avisa
+ * solo al propio usuario, por su sala privada (ver eventos.js).
  */
 
 import {
@@ -19,6 +20,7 @@ import mongoose from 'mongoose';
 import Intercambio from '../models/intercambio.js';
 import Seleccionado from '../models/seleccionado.js';
 import { requiereLogin } from './permisos.js';
+import { emitirSeleccion } from './eventos.js';
 
 /**
  * Mismos campos que en el Producto 3. El id es el del intercambio seleccionado.
@@ -104,12 +106,7 @@ export const seleccionesMutation = {
                 { upsert: true }
             );
 
-            if (context.io) {
-                context.io.emit('intercambio:seleccionado', {
-                    usuarioId: usuario.id,
-                    intercambio: { ...intercambio, id: String(intercambio._id) }
-                });
-            }
+            emitirSeleccion(context, usuario.id, 'intercambio:seleccionado', intercambio);
 
             return intercambio;
         }
@@ -130,6 +127,8 @@ export const seleccionesMutation = {
             if (resultado.deletedCount === 0) {
                 error('Ese intercambio no está en tu selección', 'NOT_FOUND');
             }
+
+            emitirSeleccion(context, usuario.id, 'seleccion:borrada', args.id);
             return 'Intercambio quitado de la selección correctamente';
         }
     }
