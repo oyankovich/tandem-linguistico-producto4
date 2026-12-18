@@ -19,6 +19,7 @@ import {
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import Usuario from '../models/usuario.js';
+import Seleccionado from '../models/seleccionado.js';
 import { UsuarioType } from './userMutations.js';
 import { requiereLogin, requiereAdmin, requiereDuenoOAdmin } from './permisos.js';
 
@@ -53,9 +54,8 @@ async function buscarOFallar(id) {
 }
 
 /**
- * Crea el administrador inicial si no hay ninguno, para poder hacer las pruebas.
- * El email y la contraseña se leen del .env (ADMIN_EMAIL y ADMIN_PASSWORD),
- * así no se suben a GitHub.
+ * Crea el administrador inicial desde .env si no existe un usuario con ese email.
+ * Así las credenciales no se suben a GitHub.
  */
 async function crearUsuarioAdmin() {
     const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
@@ -77,7 +77,8 @@ async function crearUsuarioAdmin() {
         nombre: 'Admin',
         email: emailAdmin,
         password: await bcrypt.hash(ADMIN_PASSWORD, 10),
-        rol: 'admin'
+        rol: 'admin',
+        idiomaNativo: 'español'
     });
     console.log(`Usuario administrador creado: ${emailAdmin}`);
 }
@@ -125,7 +126,8 @@ export const usuariosMutation = {
             id: { type: new GraphQLNonNull(GraphQLID) },
             nombre: { type: GraphQLString },
             email: { type: GraphQLString },
-            password: { type: GraphQLString }
+            password: { type: GraphQLString },
+            idiomaNativo: { type: GraphQLString }
         },
         async resolve(_, args, context) {
             // El admin puede editar a cualquiera; un usuario normal, solo a sí mismo
@@ -140,6 +142,11 @@ export const usuariosMutation = {
             if (args.email !== undefined && args.email !== null) {
                 if (!REGEX_EMAIL.test(args.email.trim())) error('El email no es válido', 'BAD_USER_INPUT');
                 usuario.email = args.email;
+            }
+
+            if (args.idiomaNativo !== undefined && args.idiomaNativo !== null) {
+                if (!args.idiomaNativo.trim()) error('El idioma nativo no puede estar vacío', 'BAD_USER_INPUT');
+                usuario.idiomaNativo = args.idiomaNativo;
             }
 
             if (args.password !== undefined && args.password !== null) {
@@ -200,6 +207,7 @@ export const usuariosMutation = {
 
             const usuario = await buscarOFallar(args.id);
             await usuario.deleteOne();
+            await Seleccionado.deleteMany({ usuarioId: String(usuario._id) });
             return 'Usuario eliminado correctamente';
         }
     }

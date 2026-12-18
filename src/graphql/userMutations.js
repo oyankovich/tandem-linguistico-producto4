@@ -6,7 +6,6 @@ import { generarToken } from './auth.js';
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 8;
 
-
 export const UsuarioType = new GraphQLObjectType({
     name: 'Usuario',
     fields: {
@@ -14,7 +13,7 @@ export const UsuarioType = new GraphQLObjectType({
         nombre: { type: new GraphQLNonNull(GraphQLString) },
         email: { type: new GraphQLNonNull(GraphQLString) },
         rol: { type: new GraphQLNonNull(GraphQLString) },
-        idiomaNativo: {type: new GraphQLNonNull(GraphQLString)}
+        idiomaNativo: { type: GraphQLString }
     }
 });
 
@@ -28,7 +27,7 @@ const AuthPayloadType = new GraphQLObjectType({
 
 const texto = { type: new GraphQLNonNull(GraphQLString) };
 
-// Para que Me@gmail.com y me@gmail.com no cuenten como emails diferentes//
+// Para que Me@gmail.com y me@gmail.com no cuenten como emails diferentes //
 const normalizarEmail = email => email.trim().toLowerCase();
 
 export const userMutations = {
@@ -36,11 +35,13 @@ export const userMutations = {
         type: new GraphQLNonNull(AuthPayloadType),
         args: { nombre: texto, email: texto, password: texto, idiomaNativo: texto },
         resolve: async (_, { nombre, email, password, idiomaNativo }) => {
-
             const emailNormalizado = normalizarEmail(email);
 
             if (!nombre.trim()) {
                 throw new Error('El nombre es obligatorio');
+            }
+            if (!idiomaNativo.trim()) {
+                throw new Error('El idioma nativo es obligatorio');
             }
             if (!REGEX_EMAIL.test(emailNormalizado)) {
                 throw new Error('El email no es válido');

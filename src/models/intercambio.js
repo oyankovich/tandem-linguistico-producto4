@@ -1,7 +1,7 @@
-import mongoose from 'mongoose'
-import lastModified from './plugins/modified';
+import mongoose from 'mongoose';
+import lastModified from './plugins/modified.js';
 
-const { Schema } = mongoose
+const { Schema } = mongoose;
 
 export const TIPOS = ['Ofrezco idioma', 'Busco idioma'];
 export const NIVELES = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -10,11 +10,9 @@ export const ESTADOS = ['pendiente', 'aceptado', 'rechazado'];
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REGEX_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-
 const esFechaReal = fecha => REGEX_FECHA.test(fecha)
     && !Number.isNaN(Date.parse(fecha))
     && new Date(fecha).toISOString().slice(0, 10) === fecha;
-
 
 const capitalizar = texto => typeof texto === 'string'
     ? texto.trim().charAt(0).toUpperCase() + texto.trim().slice(1).toLowerCase()
@@ -80,13 +78,13 @@ const intercambioSchema = new Schema({
     moderadoEn: { type: String, default: null },
     motivoRechazo: { type: String, trim: true, default: null }
 },
-{
-    timestamps: true,
-    collection: 'intercambio'
-})
+    {
+        timestamps: true,
+        collection: 'intercambio'
+    });
 
-intercambioSchema.plugin(lastModified)
+intercambioSchema.plugin(lastModified);
 
-const Intercambio = mongoose.model('Intercambio', intercambioSchema)
+const Intercambio = mongoose.model('Intercambio', intercambioSchema);
 
-export default Intercambio
+export default Intercambio;

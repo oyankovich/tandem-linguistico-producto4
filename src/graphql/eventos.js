@@ -18,7 +18,7 @@ export const SALAS = {
     usuario: id => `usuario:${id}`
 };
 
-/** Datos mínimos de un intercambio para pintarlo (sin email ni datos de moderación). */
+/** Datos mínimos de un intercambio para pintarlo (sin email ni datos de moderación; incluye creadoPor para filtros y permisos en vivo). */
 function datosMinimos(intercambio) {
     return {
         id: String(intercambio._id),
@@ -28,7 +28,8 @@ function datosMinimos(intercambio) {
         tipo: intercambio.tipo,
         fecha: intercambio.fecha,
         descripcion: intercambio.descripcion,
-        estado: intercambio.estado
+        estado: intercambio.estado,
+        creadoPor: intercambio.creadoPor ? String(intercambio.creadoPor) : null
     };
 }
 

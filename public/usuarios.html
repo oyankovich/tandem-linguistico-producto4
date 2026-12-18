@@ -16,7 +16,7 @@
 
   <!-- Bootstrap 5 (CSS) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <!-- Estilos propios del proyecto (los hace la Persona 1) -->
+  <!-- Estilos propios del proyecto (Persona 1) -->
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 
@@ -36,13 +36,20 @@
 
       <div class="collapse navbar-collapse" id="navbarNav">
         <ul class="navbar-nav ms-4 me-auto">
-          <li class="nav-item"><a class="nav-link" href="login.html">Login</a></li>
+          <li class="nav-item"><a class="nav-link" href="index.html">Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link" href="intercambios.html">Intercambios</a></li>
           <li class="nav-item"><a class="nav-link active" href="usuarios.html">Usuarios</a></li>
         </ul>
 
         <span class="navbar-text fw-semibold" id="usuarioNav">
           no login
         </span>
+        <a href="login.html" class="btn btn-outline-primary btn-sm ms-3 d-none" id="linkLogin">
+          Iniciar sesión
+        </a>
+        <button type="button" class="btn btn-outline-secondary btn-sm ms-3 d-none" id="btnCerrarSesion">
+          Cerrar sesión
+        </button>
       </div>
     </div>
   </nav>
@@ -71,22 +78,22 @@
 
               <div class="mb-3">
                 <label for="nombre" class="form-label fw-semibold">Nombre</label>
-                <input type="text" id="nombre" class="form-control" placeholder="Ej.: Ana López">
+                <input type="text" id="nombre" class="form-control" placeholder="Ej.: Ana López" required>
               </div>
 
               <div class="mb-3">
                 <label for="email" class="form-label fw-semibold">Email</label>
-                <input type="email" id="email" class="form-control" placeholder="Ej.: ana.lopez@uoc.edu">
+                <input type="email" id="email" class="form-control" placeholder="Ej.: ana.lopez@uoc.edu" required>
               </div>
 
               <div class="mb-3">
                 <label for="password" class="form-label fw-semibold">Contraseña</label>
-                <input type="password" id="password" class="form-control">
+                <input type="password" id="password" class="form-control" placeholder="Mínimo 8 caracteres" required>
               </div>
 
               <div class="mb-3">
                 <label for="idiomaNativo" class="form-label fw-semibold">Idioma nativo</label>
-                <select id="idiomaNativo" class="form-select">
+                <select id="idiomaNativo" class="form-select" required>
                   <option value="">Elige idioma</option>
                   <option>Español</option>
                   <option>Catalán</option>
@@ -126,10 +133,11 @@
                   <th scope="col">Nombre</th>
                   <th scope="col">Email</th>
                   <th scope="col">Idioma nativo</th>
+                  <th scope="col">Rol</th>
                   <th scope="col">Acciones</th>
                 </tr>
               </thead>
-              <!-- Las filas las genera pintarTabla() en usuarios.js -->
+              <!-- Las filas las genera pintarTabla() en int_4_usuarios.js -->
               <tbody id="tablaUsuarios"></tbody>
             </table>
           </div>
@@ -141,7 +149,7 @@
 
   <!-- Bootstrap 5 (JS, para que funcione el menú de la navbar en móvil) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <!-- Lógica de la página. type="module" para poder usar import -->
+  <!-- Lógica de la página -->
   <script type="module" src="js/int_4_usuarios.js"></script>
 </body>
 
