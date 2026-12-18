@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createHandler } from 'graphql-http/lib/use/express';
-import jwt from 'jsonwebtoken';
+import { verificarToken } from './graphql/auth.js';
 import { Server } from 'socket.io';
 import { connectDB } from './config/db.js';
 import { schema } from './graphql/schema.js';
@@ -33,11 +33,8 @@ app.all('/graphql', createHandler({
 
         if (authHeader.startsWith('Bearer ')) {
             const token = authHeader.slice(7);
-            try {
-                usuario = jwt.verify(token, process.env.JWT_SECRET);
-            } catch {
-                usuario = null;
-            }
+            usuario = verificarToken(token);
+
         }
 
         return { usuario, io };
