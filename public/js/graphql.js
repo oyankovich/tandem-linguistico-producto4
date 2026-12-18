@@ -1,4 +1,4 @@
-﻿const API_GRAPHQL = '/graphql';
+const API_GRAPHQL = '/graphql';
 const TOKEN_KEY = 'token';
 const CACHE_TTL_MS = 30000;
 const cache = new Map();
