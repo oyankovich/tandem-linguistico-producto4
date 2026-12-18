@@ -26,6 +26,12 @@ const userSchema = new Schema({
             'usuario'
         ],
         default: 'usuario'
+    },
+    idiomaNativo: {
+        type: String, 
+        required: true,
+        lowercase: true,
+        trim: true
     }
 }, {
     timestamps: true,

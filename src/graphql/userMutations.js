@@ -13,7 +13,8 @@ export const UsuarioType = new GraphQLObjectType({
         id: { type: new GraphQLNonNull(GraphQLID) },
         nombre: { type: new GraphQLNonNull(GraphQLString) },
         email: { type: new GraphQLNonNull(GraphQLString) },
-        rol: { type: new GraphQLNonNull(GraphQLString) }
+        rol: { type: new GraphQLNonNull(GraphQLString) },
+        idiomaNativo: {type: new GraphQLNonNull(GraphQLString)}
     }
 });
 
@@ -33,8 +34,8 @@ const normalizarEmail = email => email.trim().toLowerCase();
 export const userMutations = {
     registrarUsuario: {
         type: new GraphQLNonNull(AuthPayloadType),
-        args: { nombre: texto, email: texto, password: texto },
-        resolve: async (_, { nombre, email, password }) => {
+        args: { nombre: texto, email: texto, password: texto, idiomaNativo: texto },
+        resolve: async (_, { nombre, email, password, idiomaNativo }) => {
 
             const emailNormalizado = normalizarEmail(email);
 
@@ -52,7 +53,8 @@ export const userMutations = {
                 const usuario = await Usuario.create({
                     nombre,
                     email: emailNormalizado,
-                    password: await bcrypt.hash(password, 10)
+                    password: await bcrypt.hash(password, 10),
+                    idiomaNativo
                 });
                 return { token: generarToken(usuario), usuario };
             } catch (error) {
