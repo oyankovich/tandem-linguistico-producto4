@@ -1,6 +1,6 @@
-import { graphqlRequest, limpiarCacheGraphQL } from './graphql.js';
+import { graphqlRequest } from './graphql.js';
 import { obtenerUsuarioActivo, obtenerSesionActiva, cerrarSesion } from './almacenaje.js';
-import { conectarTiempoReal, EVENTOS, notificar } from './realtime.js';
+import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
 
 const OPERACIONES = {
     listar: `
@@ -641,51 +641,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    function mostrarMensaje(texto, esError) {
-        if (!mensaje) return;
-
-        mensaje.textContent = texto;
-        mensaje.className = esError
-            ? 'alert alert-danger mt-3'
-            : 'alert alert-success mt-3';
-    }
-
-    function obtenerFechaActual() {
-        const hoy = new Date();
-        const anio = hoy.getFullYear();
-        const mes = String(hoy.getMonth() + 1).padStart(2, '0');
-        const dia = String(hoy.getDate()).padStart(2, '0');
-
-        return `${anio}-${mes}-${dia}`;
-    }
-
-    // ==========================================
-    // TIEMPO REAL CON SOCKET.IO (Persona 5)
-    // ==========================================
-
-    // Si llegan varios eventos seguidos, la tabla y el gráfico se recargan una sola vez
-    let recargaPendiente = null;
-    function recargarEnDirecto() {
-        clearTimeout(recargaPendiente);
-        recargaPendiente = setTimeout(() => {
-            limpiarCacheGraphQL(); // los datos han cambiado en el servidor: no usar la caché de 30 s
+    function conectarTiempoReal() {
+        // Los deltas de eventos.js omiten email y motivoRechazo; se recarga la consulta
+        // (con la caché ya invalidada en realtime.js) para mantener tabla y gráfico al día.
+        const recargar = () => {
             cargarIntercambios();
-        }, 300);
-    }
+        };
 
-    conectarTiempoReal({
-        manejadores: {
-            [EVENTOS.creado]: datos => {
-                recargarEnDirecto();
-                if (datos.titulo && datos.creadoPor !== usuario?.id) {
-                    notificar(`Nuevo intercambio: ${datos.titulo} (${datos.idioma})`, 'info');
-                }
-            },
-            [EVENTOS.actualizado]: recargarEnDirecto,
-            [EVENTOS.borrado]: recargarEnDirecto
-        },
-        alReconectar: recargarEnDirecto
-    });
+        iniciarTiempoReal({
+            onReconexion: recargar,
+            manejadores: {
+                'intercambio:creado': recargar,
+                'intercambio:actualizado': recargar,
+                'intercambio:borrado': recargar
+            }
+        });
+    }
 
     await cargarIntercambios();
     conectarTiempoReal();
