@@ -1,5 +1,6 @@
-import { graphqlRequest } from './graphql.js';
+import { graphqlRequest, limpiarCacheGraphQL } from './graphql.js';
 import { obtenerUsuarioActivo, obtenerSesionActiva, cerrarSesion } from './almacenaje.js';
+import { conectarTiempoReal, EVENTOS, notificar } from './realtime.js';
 
 const OPERACIONES = {
     listar: `
@@ -335,6 +336,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         return `${anio}-${mes}-${dia}`;
     }
+
+    // ==========================================
+    // TIEMPO REAL CON SOCKET.IO (Persona 5)
+    // ==========================================
+
+    // Si llegan varios eventos seguidos, la tabla y el gráfico se recargan una sola vez
+    let recargaPendiente = null;
+    function recargarEnDirecto() {
+        clearTimeout(recargaPendiente);
+        recargaPendiente = setTimeout(() => {
+            limpiarCacheGraphQL(); // los datos han cambiado en el servidor: no usar la caché de 30 s
+            cargarIntercambios();
+        }, 300);
+    }
+
+    conectarTiempoReal({
+        manejadores: {
+            [EVENTOS.creado]: datos => {
+                recargarEnDirecto();
+                if (datos.titulo && datos.creadoPor !== usuario?.id) {
+                    notificar(`Nuevo intercambio: ${datos.titulo} (${datos.idioma})`, 'info');
+                }
+            },
+            [EVENTOS.actualizado]: recargarEnDirecto,
+            [EVENTOS.borrado]: recargarEnDirecto
+        },
+        alReconectar: recargarEnDirecto
+    });
 
     await cargarIntercambios();
 });

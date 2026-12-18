@@ -127,3 +127,8 @@ body[data-arrastre="disponibles"] .zona-seleccion {
         transform: scale(1);
     }
 }
+/* Tarjeta que acaba de llegar o cambiar en tiempo real (Socket.io, Persona 5) */
+.en-directo {
+    outline: 3px solid #ffc107;
+    outline-offset: 2px;
+}
