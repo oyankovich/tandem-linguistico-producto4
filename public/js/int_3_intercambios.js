@@ -71,6 +71,7 @@ const CLASE_ESTADO = {
 };
 
 const normalizarId = id => String(id ?? '').trim().toLowerCase();
+const normalizarEstado = estado => String(estado ?? '').trim().toLowerCase();
 
 let intercambios = [];
 
@@ -223,7 +224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (botonGuardar) botonGuardar.disabled = true;
 
             const resultado = await graphqlRequest(OPERACIONES.crear, intercambio);
-            const estado = resultado.crearIntercambio?.estado;
+            const estado = normalizarEstado(resultado.crearIntercambio?.estado);
             const aviso = estado === 'pendiente'
                 ? 'Intercambio creado correctamente (pendiente de aprobación).'
                 : 'Intercambio creado correctamente.';
@@ -309,7 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 if (btnGuardarEdicion) btnGuardarEdicion.disabled = true;
                 const res = await graphqlRequest(OPERACIONES.actualizar, variables);
-                const nuevoEstado = res?.actualizarIntercambio?.estado;
+                const nuevoEstado = normalizarEstado(res?.actualizarIntercambio?.estado);
 
                 cerrarModal(modalEditarEl);
                 intercambioEnEdicion = null;
@@ -398,6 +399,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const fila = document.createElement('tr');
             const esAutor = normalizarId(intercambio.creadoPor) === miId;
             const puedeGestionar = esAdmin || esAutor;
+            const estado = normalizarEstado(intercambio.estado);
 
             const valores = [
                 intercambio.titulo,
@@ -417,11 +419,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const celdaEstado = document.createElement('td');
             const badgeEstado = document.createElement('span');
-            badgeEstado.className = `badge text-capitalize ${CLASE_ESTADO[intercambio.estado] ?? 'text-bg-secondary'}`;
-            badgeEstado.textContent = intercambio.estado || '-';
+            badgeEstado.className = `badge text-capitalize ${CLASE_ESTADO[estado] ?? 'text-bg-secondary'}`;
+            badgeEstado.textContent = estado || '-';
             celdaEstado.appendChild(badgeEstado);
 
-            if (intercambio.estado === 'rechazado' && intercambio.motivoRechazo) {
+            if (estado === 'rechazado' && intercambio.motivoRechazo) {
                 const motivoEl = document.createElement('div');
                 motivoEl.className = 'small text-danger mt-1';
                 motivoEl.textContent = intercambio.motivoRechazo;
@@ -445,7 +447,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             grupo.appendChild(btnEditar);
 
-            if (esAdmin && intercambio.estado !== 'aceptado') {
+            if (esAdmin && estado !== 'aceptado') {
                 const btnAceptar = document.createElement('button');
                 btnAceptar.type = 'button';
                 btnAceptar.textContent = 'Aceptar';
@@ -454,7 +456,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 grupo.appendChild(btnAceptar);
             }
 
-            if (esAdmin && intercambio.estado !== 'rechazado') {
+            if (esAdmin && estado !== 'rechazado') {
                 const btnRechazar = document.createElement('button');
                 btnRechazar.type = 'button';
                 btnRechazar.textContent = 'Rechazar';
