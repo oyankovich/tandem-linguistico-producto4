@@ -7,7 +7,7 @@ import {
     guardarSeleccionado,
     borrarSeleccionado
 } from './almacenaje.js';
-import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
+import { iniciarTiempoReal, detenerTiempoReal, notificar } from './realtime.js';
 
 const QUERY_INTERCAMBIOS = `
     query IntercambiosDashboard {
@@ -62,6 +62,9 @@ const MUTATION_BORRAR_SELECCIONADO = `
     }
 `;
 
+/** Tiempo que una tarjeta queda resaltada tras llegar o cambiar en directo. */
+const RESALTE_MS = 2500;
+
 const normalizarId = id => String(id ?? '').trim().toLowerCase();
 
 const ordenarPorFecha = lista => [...lista].sort((a, b) =>
@@ -108,6 +111,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let timerAviso = null;
     let timerAnimacion = null;
     const idsEnProceso = new Set();
+    const resaltados = new Set();
+    const timersResalte = new Map();
 
     function redirigirSiSesionCaducada(error) {
         if (error?.message?.includes('Tienes que iniciar sesión')) {
@@ -150,6 +155,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         timerAnimacion = setTimeout(() => {
             idRecienSoltada = null;
         }, 450);
+    }
+
+    function limpiarResalte(id) {
+        const idNorm = normalizarId(id);
+        clearTimeout(timersResalte.get(idNorm));
+        timersResalte.delete(idNorm);
+        resaltados.delete(idNorm);
+    }
+
+    function resaltar(id) {
+        const idNorm = normalizarId(id);
+        if (!idNorm) return;
+        limpiarResalte(idNorm);
+        resaltados.add(idNorm);
+        timersResalte.set(idNorm, setTimeout(() => {
+            resaltados.delete(idNorm);
+            timersResalte.delete(idNorm);
+            document.querySelectorAll(`article[data-id="${CSS.escape(idNorm)}"]`)
+                .forEach(t => t.classList.remove('en-directo'));
+        }, RESALTE_MS));
     }
 
     function limpiarEstadoArrastre() {
@@ -212,9 +237,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (idRecienSoltada === id) {
             card.classList.add('recien-soltada');
         }
+        if (resaltados.has(id)) {
+            card.classList.add('en-directo');
+        }
         card.draggable = true;
         card.dataset.id = id;
         card.dataset.origen = origen;
+        card.setAttribute('aria-label', `${item.tipo}: ${item.titulo}`);
 
         card.addEventListener('dragstart', (e) => {
             arrastreActual = { id, origen };
@@ -246,10 +275,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         cabecera.appendChild(badgeTipo);
 
-        if (item.estado && item.estado !== 'aceptado') {
+        // GraphQL devuelve el estado en mayúsculas (ACEPTADO) y los eventos de Socket.io en minúsculas
+        const estado = String(item.estado || '').toLowerCase();
+        if (estado && estado !== 'aceptado') {
             const badgeEstado = document.createElement('span');
             badgeEstado.className = 'badge text-bg-warning text-dark text-capitalize';
-            badgeEstado.textContent = item.estado;
+            badgeEstado.textContent = estado;
             cabecera.appendChild(badgeEstado);
         }
 
@@ -396,7 +427,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             manejadores: {
                 'intercambio:creado': (datos) => {
                     upsertIntercambio(datos);
+                    resaltar(datos?.id);
                     pintarDashboard();
+                    if (datos?.titulo && normalizarId(datos.creadoPor) !== miId) {
+                        notificar(`Nuevo intercambio: ${datos.titulo} (${datos.idioma})`, 'info');
+                    }
                 },
                 'intercambio:actualizado': (datos) => {
                     const id = normalizarId(datos?.id);
@@ -404,6 +439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                     // Delta mínimo { id, estado }: dejó de ser público para este usuario
                     if (datos.titulo === undefined) {
+                        limpiarResalte(id);
                         intercambios = intercambios.filter(item => normalizarId(item.id) !== id);
                         const quitadoDeSeleccion = quitarSeleccionadoPorId(id);
                         pintarDashboard();
@@ -418,11 +454,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (idxSel !== -1) {
                         seleccionados[idxSel] = { ...seleccionados[idxSel], ...datos, id };
                     }
+                    resaltar(id);
                     pintarDashboard();
                 },
                 'intercambio:borrado': (datos) => {
                     const id = normalizarId(datos?.id);
                     if (!id) return;
+                    limpiarResalte(id);
                     intercambios = intercambios.filter(item => normalizarId(item.id) !== id);
                     const quitadoDeSeleccion = quitarSeleccionadoPorId(id);
                     pintarDashboard();
@@ -432,6 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 },
                 'intercambio:seleccionado': (datos) => {
                     upsertSeleccionado(datos);
+                    resaltar(datos?.id);
                     pintarDashboard();
                 },
                 'seleccion:borrada': (datos) => {

@@ -1,6 +1,6 @@
 import { graphqlRequest } from './graphql.js';
 import { obtenerUsuarioActivo, obtenerSesionActiva, cerrarSesion } from './almacenaje.js';
-import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
+import { iniciarTiempoReal, detenerTiempoReal, notificar } from './realtime.js';
 
 const OPERACIONES = {
     listar: `
@@ -642,18 +642,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function conectarTiempoReal() {
-        // Los deltas de eventos.js omiten email y motivoRechazo; se recarga la consulta
-        // (con la caché ya invalidada en realtime.js) para mantener tabla y gráfico al día.
-        const recargar = () => {
-            cargarIntercambios();
+        // Si llegan varios eventos seguidos, la tabla y el gráfico se recargan una sola vez.
+        // La caché GraphQL ya se invalida dentro de realtime.js.
+        let recargaPendiente = null;
+        const recargarEnDirecto = () => {
+            clearTimeout(recargaPendiente);
+            recargaPendiente = setTimeout(() => {
+                cargarIntercambios();
+            }, 300);
         };
 
         iniciarTiempoReal({
-            onReconexion: recargar,
+            onReconexion: recargarEnDirecto,
             manejadores: {
-                'intercambio:creado': recargar,
-                'intercambio:actualizado': recargar,
-                'intercambio:borrado': recargar
+                'intercambio:creado': (datos) => {
+                    recargarEnDirecto();
+                    if (datos?.titulo && normalizarId(datos.creadoPor) !== miId) {
+                        notificar(`Nuevo intercambio: ${datos.titulo} (${datos.idioma})`, 'info');
+                    }
+                },
+                'intercambio:actualizado': recargarEnDirecto,
+                'intercambio:borrado': recargarEnDirecto
             }
         });
     }

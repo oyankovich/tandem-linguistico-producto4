@@ -21,7 +21,13 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const httpServer = http.createServer(app);
-const io = new Server(httpServer);
+const io = new Server(httpServer, {
+    // Mensajes de latido del propio Socket.io para detectar conexiones caídas
+    pingInterval: 25000,
+    pingTimeout: 20000,
+    // Recupera los eventos perdidos si la conexión se corta menos de 2 minutos
+    connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: false }
+});
 
 socketManager(io);
 
