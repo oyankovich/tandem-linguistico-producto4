@@ -5,6 +5,7 @@ import {
     obtenerSesionActiva,
     cerrarSesion
 } from './almacenaje.js';
+import { iniciarTiempoReal, detenerTiempoReal } from './realtime.js';
 
 const OPERACIONES = {
     registrar: `
@@ -94,6 +95,12 @@ const OPERACIONES = {
 const normalizarId = id => String(id ?? '').trim().toLowerCase();
 
 document.addEventListener('DOMContentLoaded', async () => {
+    const etiquetaPagina = document.getElementById('etiquetaPagina');
+    const tituloPagina = document.getElementById('tituloPagina');
+    const descripcionPagina = document.getElementById('descripcionPagina');
+    const seccionAltaUsuario = document.getElementById('seccionAltaUsuario');
+    const seccionTablaUsuarios = document.getElementById('seccionTablaUsuarios');
+
     const formulario = document.getElementById('formUsuario');
     const tabla = document.getElementById('tablaUsuarios');
     const mensaje = document.getElementById('mensaje');
@@ -128,6 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sesionActiva && botonCerrarSesion) {
         botonCerrarSesion.classList.remove('d-none');
         botonCerrarSesion.addEventListener('click', () => {
+            detenerTiempoReal();
             cerrarSesion();
             window.location.href = 'login.html';
         });
@@ -137,6 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function redirigirSiSesionCaducada(error) {
         if (error?.message?.includes('Tienes que iniciar sesión')) {
+            detenerTiempoReal();
             cerrarSesion();
             window.location.href = 'login.html';
             return true;
@@ -315,15 +324,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    if (sesionActiva) {
+    if (!sesionActiva) {
+        if (etiquetaPagina) etiquetaPagina.textContent = 'Acceso';
+        if (tituloPagina) tituloPagina.textContent = 'Crear Cuenta';
+        if (descripcionPagina) descripcionPagina.textContent = 'Regístrate para empezar a intercambiar idiomas.';
+        if (seccionAltaUsuario) {
+            seccionAltaUsuario.className = 'col-lg-6 mx-auto';
+        }
+    } else if (esAdmin) {
+        if (seccionAltaUsuario) seccionAltaUsuario.classList.remove('d-none');
+        if (seccionTablaUsuarios) seccionTablaUsuarios.classList.remove('d-none');
         await cargarMiPerfil();
-    }
-
-    if (esAdmin) {
         await cargarUsuarios();
+        iniciarTiempoReal();
     } else {
-        mostrarFilaEstado('Solo un administrador puede consultar y gestionar el listado de usuarios.');
-        if (contador) contador.textContent = 'Acceso restringido a administradores';
+        if (etiquetaPagina) etiquetaPagina.textContent = 'Mi cuenta';
+        if (tituloPagina) tituloPagina.textContent = 'Mi Perfil';
+        if (descripcionPagina) descripcionPagina.textContent = 'Actualiza tus datos personales.';
+        await cargarMiPerfil();
+        iniciarTiempoReal();
     }
 
     if (formMiPerfil) {
@@ -367,6 +386,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const tokenActual = obtenerToken();
                 if (!tokenActual) {
+                    detenerTiempoReal();
                     cerrarSesion();
                     window.location.href = 'login.html';
                     return;
